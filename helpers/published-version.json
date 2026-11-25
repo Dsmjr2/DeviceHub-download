@@ -1,7 +1,11 @@
 {
-  "version": "1.71",
-  "commit": "9e03cd34dc4fa8579d792ce0a6a5c426eee94a74",
+  "version": "1.72",
+  "commit": "3686e2202211c5f8024c746a1146a5b57e02bfdb",
   "notes": [
-    "Title bar matches each backdrop"
+    "Logo: the solid H",
+    "New logo: an H for Hub, two shells joined by a core",
+    "New logo: a system core with docked device modules",
+    "New logo: headset, mouse and keyboard as one figure",
+    "Plus 3 more fixes and improvements"
   ]
 }

@@ -81,9 +81,38 @@ if (!index.includes('demo-api.js')) throw new Error('index.html: app.js script t
 fs.writeFileSync(path.join(OUT, 'index.html'), index);
 // page.html, the one published: claude.ai wraps it in its own doctype, head and body, so it carries only what goes
 // inside them (the title first, the links, then the window), and says the page is dark for scrollbars and controls
-const headIn = /<head>([\s\S]*?)<\/head>/.exec(index)[1].replace(/\s*<meta (charset|name="viewport")[^>]*>/g, '').replace(/\s*<title>[^<]*<\/title>/, '');
+// Every script the window loads, named up front (18 Nov 2026, Shawn: "currently the artifact is very slow"): the
+// browser found each module only after the one importing it arrived, a chain of round trips over the internet before
+// the first page, and another chain on each first visit to a page. Measured with 120 ms per file over HTTP/2: first
+// page 1.5 s -> 0.74 s, opening Settings 0.74 s -> 0.08 s. The modules the window starts with are asked for at once
+// (modulepreload in the head); the pages it opens later (import('./pages/...')) only once it has loaded, so on a
+// connection that takes few files at a time they never hold up the start.
+function moduleGraph(entry, first = []) {
+  const read = (rel) => fs.readFileSync(path.join(OUT, rel), 'utf8');
+  const deps = (rel, re) => [...read(rel).matchAll(re)].map((m) => m[1]).filter((s) => s.startsWith('.'))
+    .map((s) => path.posix.normalize(path.posix.join(path.posix.dirname(rel), s))).filter((r) => fs.existsSync(path.join(OUT, r)));
+  const STATIC = [/(?:^|[;\n}])\s*(?:import|export)\s[^'"`;]*?\sfrom\s*['"]([^'"]+)['"]/g, /(?:^|[;\n}])\s*import\s*['"]([^'"]+)['"]/g];
+  const DYNAMIC = /\bimport\(\s*['"]([^'"]+)['"]\s*\)/g;
+  const closure = (roots, seen) => { const out = []; const stack = [...roots]; while (stack.length) { const r = stack.shift(); if (seen.has(r)) continue; seen.add(r); out.push(r); for (const re of STATIC) stack.push(...deps(r, re)); } return out; };
+  const seen = new Set();
+  // the first page the window shows (Overview) counts as part of the start
+  const start = closure([entry, ...first], seen);
+  // then every page reachable by import(), with what those pages import in turn
+  const later = [];
+  for (let frontier = start; frontier.length;) {
+    const more = closure(frontier.flatMap((r) => deps(r, DYNAMIC)), seen);
+    later.push(...more);
+    frontier = more;
+  }
+  return { start, later };
+}
+const graph = moduleGraph('app.js', ['pages/overview.js']);
+const preload = graph.start.map((f) => `\n  <link rel="modulepreload" href="${f}">`).join('') +
+  // the rest once the first page is on screen (its splash gone), so they never hold it up
+  `\n  <script>(function later() { if (document.querySelector('#main .splash') || !document.querySelector('#rail .nav')) return setTimeout(later, 100); setTimeout(() => { for (const f of ${JSON.stringify(graph.later)}) { const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = f; document.head.append(l); } }, 300); })();</script>`;
+const headIn = /<head>([\s\S]*?)<\/head>/.exec(index)[1].replace(/\s*<meta (charset|name="viewport")[^>]*>/g, '').replace(/\s*<title>[^<]*<\/title>/, '') + preload;
 const bodyIn = /<body>([\s\S]*?)<\/body>/.exec(index)[1];
-fs.writeFileSync(path.join(OUT, 'page.html'), `<title>DeviceHub</title>${headIn}
+fs.writeFileSync(path.join(OUT, "page.html"), `<title>DeviceHub Showcase</title>${headIn}
 <style>:root { color-scheme: dark; } html { background: #050507; }
 /* the viewer pads :root by the phone's safe areas, so the window fills the page's height, not 100vh (which ran past the
    bottom on phones, where nothing could scroll to it); #main is the only thing that scrolls on a wide screen */
