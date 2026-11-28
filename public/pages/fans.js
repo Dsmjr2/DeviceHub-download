@@ -10,6 +10,7 @@ import { pointerCard } from '../ui/pointer-card.js';
 import { replayCard } from '../ui/replay-card.js';
 import { powerCard } from '../ui/power-rows.js';
 import { gamingCard } from '../ui/gaming-card.js';
+import { windowsCard } from '../ui/windows-card.js';
 import { topbar } from './common.js';
 import { everyVisible } from '../core/visible-timer.js';
 // Temperatures and fans, and the PC check (24 Oct 2026, docs/handoff/display-health.md): this page became "PC" so the
@@ -85,6 +86,8 @@ export default {
       // Sleep and screen (3 Nov 2026): on a PC without a battery; a laptop has them on its Laptop page
       // the grid's own gap above it (9 Nov 2026: it touched the PC check card)
       h('div', { class: 'grid two top', style: { marginTop: '16px' } }, gamingCard(rerender), replayCard(rerender), powerCard(rerender),
-        shownDevices().some((x) => x.id === 'mouse' || /mouse/i.test(x.adapter?.kind || '')) ? null : pointerCard(rerender)));
+        shownDevices().some((x) => x.id === 'mouse' || /mouse/i.test(x.adapter?.kind || '')) ? null : pointerCard(rerender),
+        // Windows settings (26 Nov 2026, ui/windows-card.js): dark mode, file extensions and the Windows pages people hunt for
+        windowsCard(rerender)));
   },
 };

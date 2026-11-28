@@ -111,6 +111,8 @@ const PART_SPEEDS = [
   [/^HX[345](\d{2})C/i, (m) => +m[1] * 100],               // Kingston HyperX HX432C16FB3
   [/^(?:BL|CP)\d+G(\d{2})C/i, (m) => +m[1] * 100],         // Crucial Ballistix BL8G32C16U4B, Crucial Pro CP16G56C46U5
   [/(\d{4})HC\d/i, (m) => +m[1]],                          // TeamGroup TF3D416G3200HC16F
+  // a standard DDR4/DDR5 speed on its own, as unbranded sticks name themselves ("3200 Series")
+  [/(?:^|\D)(2133|2400|2666|2933|3000|3200|3600|4000|4800|5200|5600|6000|6400|7200|8000)(?!\d)/, (m) => +m[1]],
 ];
 function partSpeed(part) {
   const p = String(part || '').trim();

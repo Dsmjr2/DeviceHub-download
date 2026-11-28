@@ -268,6 +268,12 @@ async function applyNow(profile, { retry, only } = {}) {
   }
   // Wi-Fi scans: Gaming pauses them only when the person set it up and turned it on; any other profile resumes them
   if (!retry) wifiProfile(profile.name);
+  // battery care (helpers/battery-care.mjs): what this profile names is what goes back once a device charges
+  if (!retry && !isDemo()) {
+    const wants = {};
+    for (const [id, vals] of Object.entries(profile.devices || {})) if (PROFILE_KEYS[id]) wants[id] = Object.fromEntries(Object.entries(vals || {}).filter(([k]) => Object.hasOwn(PROFILE_KEYS[id], k)));
+    env.api('/api/agent/profile-wants', { devices: wants }).catch(() => {});
+  }
   if (!retry || done) log(`Profile "${profile.name}": ${done} changed${failed ? `, ${failed} failed` : ''}${skipped ? `, ${skipped} skipped (device not connected)` : ''}`, failed > asleep ? 'bad' : 'good');
   // refused: changes a device answered with a refusal (not asleep); left: everything still to do (see above)
   return { done, failed, skipped, asleep, refused: failed - asleepFailed, left, refusedKeys };

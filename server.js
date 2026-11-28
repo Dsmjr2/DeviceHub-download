@@ -932,6 +932,9 @@ async function api(req, res, url) {
   if (url.pathname === '/api/power') return send(res, 200, require('./helpers/power').state());
   // display modes, HDR and main screen; temperatures; the PC check (helpers/pc-routes.js, docs/handoff/display-health.md)
   if (require('./helpers/pc-routes').handles(url.pathname)) return require('./helpers/pc-routes').handle(req, res, url, { send, readBody, backups: BACKUPS, log: (text) => serverLog({ kind: 'info', text }) });
+  // Windows settings on the PC page: dark mode, file extensions and the like, and the Windows pages people hunt for
+  // (helpers/windows-quick.js, 26 Nov 2026)
+  if (require('./helpers/windows-quick').handles(url.pathname)) return require('./helpers/windows-quick').handle(req, res, url, { send, readBody, backups: BACKUPS, log: (text) => serverLog({ kind: 'good', text }) });
   // monitors over DDC/CI (helpers/monitors.js): read, and one setting at a time (backed up, read back)
   if (url.pathname === '/api/monitors') {
     try { return send(res, 200, await monitors.list(url.searchParams.has('fresh'))); } catch (e) { return send(res, 500, { error: e.message }); }

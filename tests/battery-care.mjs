@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { _test } from '../helpers/battery-care.mjs';
+import { _test, profileWants } from '../helpers/battery-care.mjs';
 
 const fails = [];
 const check = (ok, what) => { if (!ok) fails.push(what); };
@@ -36,6 +36,16 @@ core.devices.mouse.battery = { percent: 19, charging: true };
 await _test.tick();
 check(writes.some(([i, k, v]) => i === 'mouse' && k === 'dpiEffect' && v === 'steady') && writes.some(([i, k, v]) => i === 'mouse' && k === 'pollingRate' && v === 4000), `charging puts it back: ${JSON.stringify(writes)}`);
 check(!JSON.parse(fs.readFileSync(file, 'utf8')).mouse, 'nothing left saved');
+
+// (28 Nov 2026) turned down in a game, then the Desktop profile (1000 Hz) applied: charging leaves polling at 1000 Hz
+core.devices.mouse.values = { dpiEffect: 'steady', pollingRate: 4000 }; core.devices.mouse.battery = { percent: 18, charging: false };
+await _test.tick();
+profileWants({ mouse: { pollingRate: 1000, dpiEffect: 'breathe' } });
+check(JSON.stringify(_test.saved().mouse?.items) === JSON.stringify([{ key: 'dpiEffect', was: 'breathe', to: 'off' }]), `a profile's value replaces what goes back: ${JSON.stringify(_test.saved().mouse)}`);
+writes.length = 0; core.devices.mouse.battery = { percent: 18, charging: true };
+await _test.tick();
+check(!writes.some(([, k]) => k === 'pollingRate') && writes.some(([, k, v]) => k === 'dpiEffect' && v === 'breathe'), `charging puts back the profile's values, not the game's 4000 Hz: ${JSON.stringify(writes)}`);
+core.devices.mouse.values = { dpiEffect: 'steady', pollingRate: 4000 };
 
 // a setting changed by hand while low is left as it was changed
 writes.length = 0; core.devices.headset.battery = { percent: 15, charging: false };

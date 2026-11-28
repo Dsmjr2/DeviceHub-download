@@ -45,6 +45,33 @@ const on = () => { try { return JSON.parse(fs.readFileSync(settingsFile, 'utf8')
 // (5 Nov 2026) a record that could not be read at start is never written over: the values it holds still go back by hand
 const save = () => { if (unreadable) return; try { writeAtomic(file, JSON.stringify(saved, null, 1)); } catch {} };
 
+// A profile was applied (public/core/profiles.js, 28 Nov 2026, Shawn: "why is my mouse on 4k polling, im not gaming"):
+// what it names becomes what goes back once the device charges. Before, the value from when battery care turned it down
+// came back (4000 Hz from a game), though the Desktop profile applied in between wanted 1000 Hz. A value the profile
+// wants that equals the turned-down one leaves nothing to put back.
+export function profileWants(devices) {
+  if (!devices || typeof devices !== 'object') return { ok: true, changed: 0 };
+  let changed = 0;
+  for (const id of new Set([...Object.keys(PLAN), ...Object.keys(CHARGING)])) {
+    const vals = devices[id];
+    if (!vals || typeof vals !== 'object') continue;
+    for (const slot of [id, `${id}:charging`]) {
+      const mine = saved[slot];
+      if (!mine?.items) continue;
+      const items = [];
+      for (const it of mine.items) {
+        const v = vals[it.key];
+        if (v === undefined || v === null || typeof v === 'object' || JSON.stringify(v) === JSON.stringify(it.was)) { items.push(it); continue; }
+        changed++;
+        if (JSON.stringify(v) !== JSON.stringify(it.to)) items.push({ ...it, was: v });
+      }
+      if (items.length) saved[slot] = { ...mine, items }; else delete saved[slot];
+    }
+  }
+  if (changed) save();
+  return { ok: true, changed };
+}
+
 // DEVICEHUB_SOAK_READONLY=1 (a soak test on the real devices): no battery-care write at all, down or back (13 Nov 2026
 // bug hunt: the put-back writes still went through), and one log line per device and rule, not one every 20 s
 const soakLogged = new Set();

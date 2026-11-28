@@ -191,7 +191,8 @@
       "tests/mouse-level.mjs",
       "tests/camera.mjs",
       "tests/eqapo-devices.mjs",
-      "tests/pc-sensors.mjs"
+      "tests/pc-sensors.mjs",
+      "tests/windows-quick.mjs"
     ],
     "live": [
       "tests/release-signing.mjs",
@@ -200,7 +201,8 @@
       "tests/isolated.mjs",
       "tests/startup-apps.mjs",
       "tests/headset-sound.mjs",
-      "tests/game-mode.mjs"
+      "tests/game-mode.mjs",
+      "tests/windows-card.mjs"
     ]
   }
 }

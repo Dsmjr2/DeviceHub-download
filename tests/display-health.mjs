@@ -161,6 +161,8 @@ const ram = (configured, part, speed = configured) => ({ ram: [{ part, speed, co
 const slow = pc.ramSpeed(ram(2133, 'F4-3200C16-8GVKB'));
 check(slow.level === 'warn' && slow.line === '2133 of 3200 MT/s. Turn on XMP/EXPO in the BIOS.' && slow.link.url === 'https://www.gigabyte.com/Support' && slow.link.text === 'Gigabyte support', `RAM at base speed warns, with the board maker's page (${slow.line} ${JSON.stringify(slow.link)})`);
 check(pc.ramSpeed(ram(3200, 'F4-3200C16-8GVKB')).level === 'ok', 'RAM at its rating is fine');
+check(pc.ramSpeed({ ram: [{ part: '3200 Series', speed: 3000, configured: 3000 }, { part: '3200 Series', speed: 3000, configured: 3000 }] }).level === 'warn', "unbranded '3200 Series' sticks at 3000 warn (Shawn's 64 GB, 25 Nov)");
+check(pc.ramSpeed({ ram: [{ part: '3200 Series', speed: 3200, configured: 3200 }] }).level === 'ok', "'3200 Series' at 3200 is fine");
 check(pc.ramSpeed({ ram: [{ part: 'F4-3200C16-8GVKB', speed: 3200, configured: 3200 }, { part: 'F4-3000C16-8GISB', speed: 3200, configured: 3200 }] }).level === 'ok', "Shawn's mixed sticks (3000 and 3200) at 3200 are fine");
 check(pc.ramSpeed(ram(4800, 'KF556C40-16', 4800)).level === 'warn', 'DDR5 rated 5600 at 4800 warns (rating from the part number)');
 check(pc.ramSpeed(ram(2400, 'M378A1K43CB2-CTD', 2666)).level === 'warn', 'no rating in the part number: the stick\'s own speed');

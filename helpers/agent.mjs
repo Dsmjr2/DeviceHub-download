@@ -420,6 +420,8 @@ export async function op(name, b) {
     case 'headset-pick': return pickHeadset(b.pick);
     case 'log': core.log(String(b.text || '').slice(0, 300), b.kind === 'bad' ? 'bad' : b.kind === 'good' ? 'good' : 'info', b.device); return { ok: true };
     // one added device's part of a profile, from a window's apply (public/core/profiles.js)
+    // a profile was applied: battery care puts back what it names, not what was there before it (helpers/battery-care.mjs)
+    case 'profile-wants': return batteryCare.profileWants(b.devices);
     case 'profile-added': return applyAdded({ id: String(b.id || ''), values: b.values, name: b.name, quiet: b.quiet === true }, { core });
     // Game mode (27 Oct 2026): the saved games read again after a save; what each switch is now ("Use now's settings")
     case 'game-mode-reload': if (gameMode) { gameMode.reload(); gameMode.tick().catch(() => {}); } return { ok: true, status: gameMode ? gameMode.status() : null };
