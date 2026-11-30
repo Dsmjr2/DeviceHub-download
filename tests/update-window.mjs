@@ -95,7 +95,7 @@ if (process.platform === 'win32' && fs.existsSync(path.join(process.env.WINDIR |
     await new Promise((r) => server.listen(0, '127.0.0.1', r));
     const port = server.address().port;
     const log = path.join(dir, `${name}.log`);
-    const env = { ...process.env, DEVICEHUB_PORT: String(port), DEVICEHUB_LAUNCH_LOG: log, DEVICEHUB_WINDOW_WAIT: String(wait), ...extraEnv };
+    const env = { ...process.env, DEVICEHUB_PORT: String(port), DEVICEHUB_LAUNCH_LOG: log, DEVICEHUB_WINDOW_WAIT: String(wait), DEVICEHUB_BROWSER_RUNNING: '1', ...extraEnv };
     const p = spawn('cscript.exe', ['//nologo', '//T:60', path.join(dir, 'DeviceHub.vbs'), ...args], { env, windowsHide: true, stdio: 'pipe' });
     let err = ''; p.stderr.on('data', (d) => { err += d; }); p.stdout.on('data', (d) => { err += d; });
     const code = await new Promise((r) => p.on('close', r));
@@ -142,6 +142,11 @@ if (process.platform === 'win32' && fs.existsSync(path.join(process.env.WINDIR |
   check(c.own === 1, `lightWindow false: DeviceHub's own window (${c.lines})`);
   const f = await scenario('light-on', { settings: '{\n  "lightWindow": true\n}' });
   check(f.windows === 1 && f.own === 0, `lightWindow true: the low-memory window (${f.lines})`);
+  // (30 Nov 2026) the browser not running yet: DeviceHub's own small window instead of starting the whole browser for it
+  const f2 = await scenario('light-no-browser', { settings: null, extraEnv: { DEVICEHUB_BROWSER_RUNNING: '0' } });
+  check(f2.windows === 1 && f2.own === 1, `low-memory window, browser not running: DeviceHub's own window (${f2.lines})`);
+  const vbsLight = vbs.slice(vbs.indexOf('Function BrowserRunning()'));
+  check(/--type=/.test(vbsLight) && /--user-data-dir/.test(vbsLight) && /If light Then light = BrowserRunning\(\)/.test(vbsLight), "only the browser's main process in the person's own profile counts as running");
   // 7. no Chrome: Edge, and the low-memory window opens there too (the person's own Edge)
   const g = await scenario('edge-light', { settings: null, extraEnv: { DEVICEHUB_TEST_NO_CHROME: '1' } });
   check(g.windows === 1 && g.edge === 1 && g.own === 0, `no Chrome: the low-memory window opens in Edge (${g.lines})`);

@@ -266,6 +266,32 @@ End If
 userData = sh.ExpandEnvironmentStrings("%LocalAppData%") & "\Google\Chrome\User Data"
 If InStr(LCase(chrome), "msedge") > 0 Then userData = sh.ExpandEnvironmentStrings("%LocalAppData%") & "\Microsoft\Edge\User Data"
 If light And Not fs.FileExists(userData & "\Local State") Then light = False
+' (30 Nov 2026, Shawn's Task Manager: "Google Chrome (13)" at 690 MB with only DeviceHub open) the low-memory window
+' saves memory only when the browser is already running: then DeviceHub's window shares its processes (+~180 MB). With
+' no browser running, joining it started the whole browser for DeviceHub (the person's profile, every extension and its
+' page processes: ~740 MB measured). Then DeviceHub's own window opens instead (no extensions: ~360 MB measured).
+' A browser running counts only as its main process in the person's own profile (no --type, no --user-data-dir):
+' DeviceHub's own window and test or headless browsers do not count. The test sets DEVICEHUB_BROWSER_RUNNING instead.
+Function BrowserRunning()
+  Dim exe, procs, p, cl
+  BrowserRunning = False
+  If launchLog <> "" Then
+    BrowserRunning = (penv("DEVICEHUB_BROWSER_RUNNING") = "1")
+    Exit Function
+  End If
+  On Error Resume Next
+  exe = LCase(fs.GetFileName(chrome))
+  Set procs = GetObject("winmgmts:").ExecQuery("SELECT CommandLine FROM Win32_Process WHERE Name = '" & exe & "'")
+  For Each p In procs
+    cl = LCase(p.CommandLine & "")
+    If InStr(cl, "--type=") = 0 And InStr(cl, "--user-data-dir") = 0 And InStr(cl, "--headless") = 0 Then
+      BrowserRunning = True
+      Exit For
+    End If
+  Next
+  Err.Clear
+End Function
+If light Then light = BrowserRunning()
 Opening
 ' DeviceHub installed as a Chrome (or Edge) app in the person's own browser (18 Nov 2026, Shawn: "can we not make the
 ' top bar the same theme as the theme in device hub"; Settings > Install as an app): that app opens instead. Chrome

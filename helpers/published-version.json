@@ -1,11 +1,7 @@
 {
-  "version": "1.74",
-  "commit": "aee3d491edaa9408b7da26e9cb72821eed1f0f30",
+  "version": "1.75",
+  "commit": "4c7d7e8153959c2701945a30f8bc77eb0f874dc8",
   "notes": [
-    "Anker mic guard: Teams/Zoom only while using a mic, Edge counts…",
-    "Remove Low-memory window toggle from Settings (always default)",
-    "Find visible Windows settings window and center on DeviceHub monitor",
-    "Bring opened Windows settings and Power Options above active window",
-    "Plus 15 more fixes and improvements"
+    "Window: join Chrome only when it is already running, else…"
   ]
 }
