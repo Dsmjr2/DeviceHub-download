@@ -1,15 +1,27 @@
-// The Anker camera mic stays muted in Windows unless a Google Meet or Google Chat call is using a microphone (19 Oct
-// 2026, Shawn: "always muted UNLESS I am using google meet or google chat. I do not want it constantly listening").
-// Every 2 s: Chrome is using a mic (Windows' own record) AND a Chrome window shows Meet or Chat, so the mic is on;
-// once a call turned it on it stays on until Chrome stops using the mic (switching tabs mid-call never cuts it off).
+// The Anker camera mic stays muted in Windows unless a call is using a microphone (19 Oct 2026, Shawn: "always muted
+// UNLESS I am using google meet or google chat. I do not want it constantly listening"). A call is:
+// - Zoom or Teams (the classic or the new Store app) using a microphone itself (Windows' own record of who uses one);
+// - Chrome or Edge using a microphone AND one of their windows shows Meet, Chat, a Huddle, or Teams or Zoom on the web.
+//   Once such a call turned it on it stays on until the browser stops using the mic (switching tabs mid-call never cuts
+//   it off).
 // Anything else: muted (apps that open it get silence). On with settings.json "ankerGuard": true (20 Oct 2026: off
 // by default, so a new PC with the same camera is not muted until its owner switches this on).
+// 30 Nov 2026 (Shawn: "Yes fix it, also it checks every 2 seconds? that seems absurd"): a Teams or Zoom window alone no
+// longer counts (Teams open all day kept the mic live), Edge counts like Chrome, and the guard looks when Windows says
+// a program started or stopped using a mic (the Rust helper's "mic" event), not every 2 s. Between events: once a
+// minute in case one was missed, every 3 s only while a browser uses a mic before its call shows in a title, and every
+// 5 s (no helper call, the settings file only) while the guard is off. The C# helper has no event: every 2 s as before.
 const fs = require('fs');
 const power = require('./power');
+const native = require('./native');
 
-const CALL = /(^|[^a-z])Meet([^a-z]|$)|Google Meet|meet\.google\.com|Google Chat|Huddle|Chat - /i;
+const CALL = /(^|[^a-z])Meet([^a-z]|$)|Google Meet|meet\.google\.com|Google Chat|Huddle|Chat - |Zoom Meeting|Zoom Workplace|Microsoft Teams|teams\.microsoft\.com|teams\.live\.com/i;
 const ANKER = /Anker|PowerConf/i;
-let call, log, settingsFile, timer, busy = false, inCall = false, last = null, testUntil = 0;
+let call, log, settingsFile, timer, busy = false, inCall = false, browserCall = false, last = null, testUntil = 0;
+// what the last look found: the helper passes on Windows' changes (watching), a browser uses a mic outside a call
+let watching = false, browserWaiting = false;
+const BROWSERS = new Set(['chrome', 'msedge']);
+const meetingApp = (a) => a === 'zoom' || a === 'teams' || a === 'ms-teams' || /^msteams_/.test(a);
 // weMuted: the guard muted it (so switching the guard off unmutes it again); test: a Mic check test is recording it
 let weMuted = false, test = null;  // test: { prev } the mute it had before the test
 
@@ -22,7 +34,7 @@ const findMic = async () => (await call('audio-list', { match: '(' })).endpoints
 async function tick() {
   if (busy) return; busy = true;
   try {
-    if (!test && !weMuted && !enabled()) { last = null; return; }
+    if (!test && !weMuted && !enabled()) { last = null; watching = false; return; }
     const mic = await findMic();
     if (!mic) { last = null; return; }
     if (test && Date.now() > testUntil) await endTest(mic);  // the 35 s limit
@@ -32,12 +44,16 @@ async function tick() {
       weMuted = false; last = null; return;
     }
     const look = (await call('mic-guard', {})).look;
-    if (!look.chromeMic) inCall = false;
-    else if (look.titles.some((t) => CALL.test(t))) inCall = true;
+    watching = look.watching === true;
+    const apps = Array.isArray(look.micApps) ? look.micApps : look.chromeMic ? ['chrome'] : [];
+    const browserMic = apps.some((a) => BROWSERS.has(a));
+    browserCall = browserMic && (browserCall || (look.titles || []).some((t) => CALL.test(t)));
+    inCall = apps.some(meetingApp) || browserCall;
+    browserWaiting = browserMic && !browserCall;
     const want = !inCall && !test;  // muted unless a call or a Mic check test uses it
     if (mic.muted !== want) {
       const r = await call('audio-set', { id: mic.id, muted: want });
-      if (r.muted === want && !test) log({ kind: 'info', text: want ? 'Anker mic muted (no Meet or Chat call)' : 'Anker mic on for a Google Meet or Chat call' });
+      if (r.muted === want && !test) log({ kind: 'info', text: want ? 'Anker mic muted (no call)' : 'Anker mic on for a call' });
       if (want && r.muted === want) weMuted = true;
       if (!want) weMuted = false;
     }
@@ -72,10 +88,26 @@ async function testing(on) {
 // DeviceHub quitting during a test: the mic gets muted again (best effort)
 async function shutdown() { stopped = true; clearTimeout(timer); const t = test; test = null; testUntil = 0; if (!t) return; try { const mic = await findMic(); if (mic && !mic.muted && (enabled() || t.prev)) await call('audio-set', { id: mic.id, muted: true }); } catch {} }
 
-// every 2 s (6 s on battery with the battery saver)
-let stopped = false;
-const loop = () => { if (stopped) return; tick().finally(() => { if (!stopped) timer = setTimeout(loop, power.every(2000)); }); };
-function start(corsairCall, logFn, file) { call = corsairCall; log = logFn; settingsFile = file; stopped = false; loop(); }
-function stop() { stopped = true; clearTimeout(timer); }
-const state = () => ({ enabled: enabled(), inCall, muted: last });
-module.exports = { start, stop, state, testing, shutdown };
+// when to look next (see the top); the battery saver stretches each wait (helpers/power.js)
+const nextWait = () => (!enabled() && !test ? 5000 : !watching ? 2000 : browserWaiting || test ? 3000 : 60000);
+let stopped = false, soon = null, again = false;
+const loop = () => {
+  if (stopped) return;
+  if (busy) { again = true; return; }   // a look is running: one more right after it, so no change is missed
+  clearTimeout(timer);
+  tick().finally(() => {
+    if (stopped) return;
+    clearTimeout(timer);
+    const wait = again ? 300 : power.every(nextWait());
+    again = false;
+    timer = setTimeout(loop, wait);
+  });
+};
+// Windows changed who uses a mic: look once it settles (one change writes several values)
+const onMic = () => { if (stopped) return; clearTimeout(soon); soon = setTimeout(loop, 300); };
+function start(corsairCall, logFn, file) { call = corsairCall; log = logFn; settingsFile = file; stopped = false; native.onEvent('mic', onMic); loop(); }
+function stop() { stopped = true; clearTimeout(timer); clearTimeout(soon); native.onEvent('mic', null); }
+const state = () => ({ enabled: enabled(), inCall, muted: last, watching });
+// tests: the next wait for a given state
+const _test = { nextWait, set: (o) => { if ('watching' in o) watching = o.watching; if ('browserWaiting' in o) browserWaiting = o.browserWaiting; if ('settingsFile' in o) { settingsFile = o.settingsFile; enabledAt = -1; } } };
+module.exports = { start, stop, state, testing, shutdown, _test };

@@ -156,18 +156,9 @@ function syncRows() {
     row('Save device battery', 'Dims lights and lowers polling rate at 20% until charged.', toggle({ value: opts?.batteryCare !== false, label: 'Save device battery', onCommit: (on) => setOpt('batteryCare', on) })),
     // only a PC with a battery has anything to save (a desktop always runs at full speed)
     powerSt && !pw.hasBattery ? null : row('Battery saver', powerText, toggle({ value: opts?.batterySaver !== false, label: 'Battery saver', onCommit: (on) => setOpt('batterySaver', on) })),
-    // light window: DeviceHub inside the Chrome (or Edge) already running (much less memory); on by default (26 Oct 2026,
-    // Shawn), a saved Off stays off
-    // read by DeviceHub.vbs when it opens the window, so it changes nothing until then (23 Oct 2026, Shawn: "when I turn on
-    // the low memory window does anything actually happen"): said in the row and when it is switched
-    row('Low-memory window', 'Opens in Chrome to save ~350 MB memory.', toggle({ value: opts?.lightWindow !== false, label: 'Low-memory window', onCommit: async (on) => {
-      await setOpt('lightWindow', on);
-      toast(on ? 'Low-memory window on' : 'Low-memory window off', 'good', { detail: 'Applies next time DeviceHub opens.' });
-    } })),
     // Install as an app (18 Nov 2026, Shawn: the title bar showed his Chrome theme): an installed app's title bar takes
-    // DeviceHub's theme and its window opens on its own taskbar button; shown only while the low-memory window is on and
-    // the app is not installed (DeviceHub.vbs opens the app once it is). The click opens the browser's install prompt.
-    opts?.lightWindow !== false && chromeApp?.browser && !chromeApp.installed && !chromeApp.isolated ? row(`Install as ${chromeApp.browser} app`, 'Title bar follows DeviceHub\'s theme.', button('Install', async () => {
+    // DeviceHub's theme and its window opens on its own taskbar button; shown when the app is not installed yet.
+    chromeApp?.browser && !chromeApp.installed && !chromeApp.isolated ? row(`Install as ${chromeApp.browser} app`, 'Title bar follows DeviceHub\'s theme.', button('Install', async () => {
       try { const r = await env.api('/api/chrome-app/install', {}); if (!r.ok) throw new Error(r.error || 'not opened'); } catch (e) { toast('Not opened', 'bad', { detail: e.message }); }
     }, { kind: 'ghost small', ic: 'external' })) : null,
     // the window closes itself after 5 minutes minimized, never mid-task; the tray icon opens it again on the same page

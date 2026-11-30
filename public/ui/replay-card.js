@@ -94,7 +94,7 @@ export function replayCard(redraw) {
   if (!st) return card(head, h('p', { class: 'faint' }, 'Reading…'));
   if (!st.ok) return card(head, h('p', { class: 'faint' }, `Not read: ${st.why}`));
   if (!st.installed) {
-    return card(head, row('OBS Studio', 'Keeps the last moments of a game, free. DeviceHub runs it only while you play.',
+    return card(head, row('OBS Studio', 'Records game moments automatically while you play.',
       installerButton('obs', { kind: 'primary small', redraw, onDone: () => { st = null; load(redraw); } })));
   }
   // installed, never opened: OBS's first start is the person's (it asks its own question); then turn instant replay on
@@ -113,9 +113,9 @@ export function replayCard(redraw) {
   const addable = running.filter((p) => !mine.some((g) => g.exe === p.exe.toLowerCase()));
   const pick = (label, value, options, onChange, extra = {}) => dropdown({ options, value, label, style: { minWidth: '130px' }, onChange, ...extra });
   return card(head,
-    row('Instant replay', st.when === 'always' ? 'OBS keeps the last moments of whatever is on screen.' : 'While a game runs, OBS keeps the last moments.',
+    row('Instant replay', st.when === 'always' ? 'Records whatever is on screen in the background.' : 'Records game moments automatically while a game runs.',
       toggle({ value: st.on, label: 'Instant replay', onCommit: (v) => set({ on: v }) })),
-    row('Length', 'How much a clip keeps, and the most memory it can take. The longest need a smaller size or 30 fps.', pick('Replay length', st.seconds, st.lengths.map((s) => ({ value: s, label: lengthOption(s, st.memoryMB?.[s]) })), (v) => set({ seconds: Number(v) }))),
+    row('Length', 'How far back each clip saves, and its max memory use. Longer clips need a lower resolution or 30 fps.', pick('Replay length', st.seconds, st.lengths.map((s) => ({ value: s, label: lengthOption(s, st.memoryMB?.[s]) })), (v) => set({ seconds: Number(v) }))),
     row('Hotkey', capturing ? 'Listening…' : hk ? 'Saves a clip, even inside the game.' : 'Off: only the button saves a clip.',
       h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } },
         hk ? pill(hk) : null,

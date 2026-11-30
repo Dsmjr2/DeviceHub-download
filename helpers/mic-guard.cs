@@ -1,6 +1,5 @@
 // What the Anker mic guard needs to know (19 Oct 2026, Shawn: the camera mic "always muted UNLESS I am using google
-// meet or google chat"): the titles of every visible Chrome window, and whether Chrome is using a microphone right now
-// (Windows records it per program: LastUsedTimeStop is 0 while in use). Read-only.
+// meet or google chat"): browser window titles and which programs are using a microphone (Look, below). Read-only.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -15,30 +14,46 @@ public static class MicGuard {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
 
+  // (30 Nov 2026) the titles of every visible Chrome and Edge window, and every program using a microphone now, lower
+  // case: a desktop program by its exe name without ".exe", a Store app (the new Teams) by its package family. The
+  // same answer as the Rust helper's (helpers/native-rs/src/audio.rs mic_guard_look), without its change watcher.
   public static Dictionary<string, object> Look() {
-    var chromePids = new HashSet<uint>();
-    foreach (var p in Process.GetProcessesByName("chrome")) { chromePids.Add((uint)p.Id); p.Dispose(); }
+    var pids = new HashSet<uint>();
+    foreach (var n in new[] { "chrome", "msedge" }) foreach (var p in Process.GetProcessesByName(n)) { pids.Add((uint)p.Id); p.Dispose(); }
     var titles = new List<string>();
     EnumWindows((h, l) => {
       if (!IsWindowVisible(h)) return true;
       uint pid; GetWindowThreadProcessId(h, out pid);
-      if (!chromePids.Contains(pid)) return true;
+      if (!pids.Contains(pid)) return true;
       var sb = new StringBuilder(512); if (GetWindowText(h, sb, 512) > 0) titles.Add(sb.ToString());
       return true;
     }, IntPtr.Zero);
-    bool inUse = false;
+    var apps = new List<string>();
     try {
-      using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone\NonPackaged")) {
-        if (k != null) foreach (var name in k.GetSubKeyNames()) {
-          if (name.IndexOf("chrome.exe", StringComparison.OrdinalIgnoreCase) < 0) continue;
-          using (var a = k.OpenSubKey(name)) {
-            var start = a.GetValue("LastUsedTimeStart"); var stop = a.GetValue("LastUsedTimeStop");
-            if (start != null && Convert.ToInt64(start) != 0 && stop != null && Convert.ToInt64(stop) == 0) inUse = true;
-          }
+      using (var root = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone")) {
+        if (root != null) foreach (var name in root.GetSubKeyNames()) {
+          if (name.Equals("NonPackaged", StringComparison.OrdinalIgnoreCase)) {
+            using (var np = root.OpenSubKey(name)) if (np != null) foreach (var exe in np.GetSubKeyNames()) {
+              if (!InUse(np, exe)) continue;
+              var file = exe.Substring(exe.LastIndexOf('#') + 1).ToLowerInvariant();
+              apps.Add(file.EndsWith(".exe") ? file.Substring(0, file.Length - 4) : file);
+            }
+          } else if (InUse(root, name)) apps.Add(name.ToLowerInvariant());
         }
       }
     } catch { }
-    return new Dictionary<string, object> { { "titles", titles }, { "chromeMic", inUse } };
+    return new Dictionary<string, object> { { "titles", titles }, { "micApps", apps } };
+  }
+
+  // Windows writes LastUsedTimeStop = 0 while a program is using the microphone
+  static bool InUse(RegistryKey parent, string name) {
+    try {
+      using (var a = parent.OpenSubKey(name)) {
+        if (a == null) return false;
+        var start = a.GetValue("LastUsedTimeStart"); var stop = a.GetValue("LastUsedTimeStop");
+        return start != null && Convert.ToInt64(start) != 0 && stop != null && Convert.ToInt64(stop) == 0;
+      }
+    } catch { return false; }
   }
 
   // every Windows recording device (any state): { id, name, state }

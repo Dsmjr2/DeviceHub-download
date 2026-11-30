@@ -1293,6 +1293,9 @@ pub fn pc_check() -> Value {
         "video": [],
         "ram": [],
         "board": Value::Null,
+        "cpu": Value::Null,
+        "bios": Value::Null,
+        "chipset": Value::Null,
         "devices": [],
         "events": Value::Null,
         "restart": Value::Null,
@@ -1450,6 +1453,89 @@ pub fn pc_check() -> Value {
                 }
                 Err(e) => note(&o_c, "board", &e),
             }
+
+            match wmi::query("root\\cimv2", "SELECT Name, Manufacturer FROM Win32_Processor", &["Name", "Manufacturer"]) {
+                Ok(rows) => {
+                    if let Some(p) = rows.into_iter().next() {
+                        let name = p.get("Name").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+                        let maker = p.get("Manufacturer").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+                        o_c.lock().unwrap_or_else(PoisonError::into_inner)["cpu"] = json!({
+                            "name": name,
+                            "maker": maker,
+                        });
+                    }
+                }
+                Err(e) => note(&o_c, "cpu", &e),
+            }
+
+            match wmi::query("root\\cimv2", "SELECT SMBIOSBIOSVersion, Manufacturer, ReleaseDate FROM Win32_BIOS", &["SMBIOSBIOSVersion", "Manufacturer", "ReleaseDate"]) {
+                Ok(rows) => {
+                    if let Some(bi) = rows.into_iter().next() {
+                        let version = bi.get("SMBIOSBIOSVersion").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+                        let maker = bi.get("Manufacturer").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+                        let date = bi.get("ReleaseDate").and_then(|x| x.as_str()).map(format_wmi_date).unwrap_or(Value::Null);
+                        o_c.lock().unwrap_or_else(PoisonError::into_inner)["bios"] = json!({
+                            "version": version,
+                            "maker": maker,
+                            "date": date,
+                        });
+                    }
+                }
+                Err(e) => note(&o_c, "bios", &e),
+            }
+
+            let mut chipset = Value::Null;
+            for path in [
+                r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
+                r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
+            ] {
+                let Some(hk) = reg_open(HKEY_LOCAL_MACHINE, path) else {
+                    continue;
+                };
+                for sub in reg_subkeys(hk) {
+                    let full = format!("{path}\\{sub}");
+                    let Some(sk) = reg_open(HKEY_LOCAL_MACHINE, &full) else {
+                        continue;
+                    };
+                    if let Value::String(dn) = reg_value_hk(sk, "DisplayName") {
+                        let low = dn.to_ascii_lowercase();
+                        let is_chipset = low.contains("amd chipset software")
+                            || (low.contains("intel") && low.contains("chipset") && low.contains("software"));
+                        if is_chipset {
+                            let ver = match reg_value_hk(sk, "DisplayVersion") {
+                                Value::String(s) => s.trim().to_string(),
+                                _ => String::new(),
+                            };
+                            let date = match reg_value_hk(sk, "InstallDate") {
+                                Value::String(s) if s.len() == 8 && s.bytes().all(|b| b.is_ascii_digit()) => {
+                                    Value::String(format!("{}-{}-{}", &s[0..4], &s[4..6], &s[6..8]))
+                                }
+                                _ => Value::Null,
+                            };
+                            chipset = json!({
+                                "name": dn.trim(),
+                                "version": ver,
+                                "date": date,
+                            });
+                        }
+                    }
+                    // SAFETY: Handle/key/icon is valid and owned by this scope or checked before closing.
+                    unsafe {
+                        let _ = RegCloseKey(sk);
+                    }
+                    if !chipset.is_null() {
+                        break;
+                    }
+                }
+                // SAFETY: Handle/key/icon is valid and owned by this scope or checked before closing.
+                unsafe {
+                    let _ = RegCloseKey(hk);
+                }
+                if !chipset.is_null() {
+                    break;
+                }
+            }
+            o_c.lock().unwrap_or_else(PoisonError::into_inner)["chipset"] = chipset;
         }));
     }
 
@@ -1508,14 +1594,24 @@ pub fn pc_check() -> Value {
                 r"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending",
             );
             let pf = std::env::var("ProgramFiles").unwrap_or_else(|_| "C:\\Program Files".into());
+            let pf86 = std::env::var("ProgramFiles(x86)").unwrap_or_else(|_| "C:\\Program Files (x86)".into());
             let nv_app = Path::new(&pf).join(r"NVIDIA Corporation\NVIDIA App\CEF\NVIDIA App.exe");
             let amd_app = Path::new(&pf).join(r"AMD\CNext\CNext\RadeonSoftware.exe");
+            let intel_app = [
+                Path::new(&pf86).join(r"Intel\Driver and Support Assistant\DSATray.exe"),
+                Path::new(&pf).join(r"Intel\Driver and Support Assistant\DSATray.exe"),
+            ]
+            .into_iter()
+            .find(|p| p.exists());
+            let gb_app = Path::new(&pf).join(r"GIGABYTE\Control Center\GCC.exe");
             {
                 let mut g = o_c.lock().unwrap_or_else(PoisonError::into_inner);
                 g["restart"] = json!({ "cbs": cbs, "wu": wu });
                 g["driverApps"] = json!({
                     "nvidia": if nv_app.exists() { json!(nv_app.to_string_lossy()) } else { Value::Null },
                     "amd": if amd_app.exists() { json!(amd_app.to_string_lossy()) } else { Value::Null },
+                    "intel": intel_app.map(|p| json!(p.to_string_lossy())).unwrap_or(Value::Null),
+                    "gigabyte": if gb_app.exists() { json!(gb_app.to_string_lossy()) } else { Value::Null },
                 });
             }
 

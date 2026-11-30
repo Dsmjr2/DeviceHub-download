@@ -83,10 +83,10 @@ function speakerBody(sp) {
   const defStages = (isMic ? eq.micStarts : eq.speakerStarts)?.[defKey] || starts[0]?.[1];
   const onDefault = defStages && sameStages(sp.stages, defStages);
   return h('div', {},
-    // a camera mic: muted unless a Google Meet or Chat call is using it (helpers/anker-guard.js)
+    // a camera mic: muted unless a call is using a mic (helpers/anker-guard.js)
     isMic && /anker/i.test(sp.name) ? h('div', { class: 'srow', style: { borderTop: 0, paddingTop: 0 } },
-      h('div', {}, h('div', { class: 'srow-title' }, 'Only for Google Meet and Chat'), h('div', { class: 'srow-desc' }, 'Muted otherwise.')),
-      h('div', { class: 'srow-ctl' }, toggle({ value: guard === true, label: 'Only for Google Meet and Chat', onCommit: async (on) => { try { await env.api('/api/settings', { ankerGuard: on }); guard = on; rerender(); } catch (e) { toast('Not changed', 'bad', { detail: e.message }); } } }))) : null,
+      h('div', {}, h('div', { class: 'srow-title' }, 'Only during calls'), h('div', { class: 'srow-desc' }, 'Meet, Chat, Teams and Zoom. Muted otherwise.')),
+      h('div', { class: 'srow-ctl' }, toggle({ value: guard === true, label: 'Only during calls', onCommit: async (on) => { try { await env.api('/api/settings', { ankerGuard: on }); guard = on; rerender(); } catch (e) { toast('Not changed', 'bad', { detail: e.message }); } } }))) : null,
     isMic ? h('div', { class: 'srow' },
       h('div', {}, h('div', { class: 'srow-title' }, 'Background gate'), h('div', { class: 'srow-desc' }, 'Quiets the room between words.')),
       h('div', { class: 'srow-ctl' }, toggle({ value: !!sp.gate, label: 'Background gate', onCommit: (on) => put(sp.guid, { gate: on }) }))) : null,

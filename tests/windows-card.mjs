@@ -1,7 +1,6 @@
 // The PC page's Windows settings card, in the running DeviceHub's demo mode (26 Nov 2026; public/ui/windows-card.js,
-// helpers/windows-quick.js): the card shows its five switches and the Windows pages by group, the search narrows the
-// pages (also by what a page holds: "wallpaper" finds Background) and keeps its focus while the page redraws itself
-// every second, a switch flipped in demo says Windows was not changed, and a page clicked in demo opens nothing.
+// helpers/windows-quick.js): the card shows its five switches and the Windows pages by group (no search since 29 Nov
+// 2026, 18e803f), a switch flipped in demo says Windows was not changed, and a page clicked in demo opens nothing.
 // Demo only: nothing in Windows is read or written. Skipped, not failed, when DeviceHub is not running or no Chrome.
 // Run: node tests/windows-card.mjs   (DEVICEHUB_PORT, DEVICEHUB_CHROME as in tests/pages.mjs)
 import { spawn } from 'node:child_process';
@@ -40,20 +39,8 @@ try {
   const titles = await ev(`[...${CARD}.querySelectorAll('.srow')].map((r) => r.textContent)`) || [];
   for (const s of ['Dark mode for apps', 'Dark mode for Windows', 'Transparency effects', 'Show file name extensions', 'Show hidden files']) check(titles.some((x) => x.includes(s)), `switch shown: ${s}`);
   const groups = await ev(`[...${CARD}.querySelectorAll('.win-pages > div > div:first-child')].map((d) => d.textContent)`) || [];
-  check(['Sound', 'Display', 'Devices', 'System'].every((g) => groups.includes(g)), `pages grouped (${groups.join(', ')})`);
+  check(['Sound & display', 'Devices', 'System & apps', 'Network & privacy'].every((g) => groups.includes(g)), `pages grouped (${groups.join(', ')})`);
   check((await ev(`${CARD}.querySelectorAll('.win-pages button').length`)) >= 10, 'the Windows pages are listed as buttons');
-
-  // search, by title and by what a page holds; it keeps focus across the page's own once-a-second redraw
-  await ev(`(() => { const i = ${CARD}.querySelector('[data-windows-search]'); i.focus(); i.value = 'wallpaper'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-  let shown = await ev(`[...${CARD}.querySelectorAll('.win-pages button')].map((b) => b.textContent)`);
-  check(Array.isArray(shown) && shown.length === 1 && shown[0] === 'Background', `"wallpaper" finds Background (${JSON.stringify(shown)})`);
-  await sleep(2500);
-  check(await ev(`document.activeElement?.matches('[data-windows-search]') && document.activeElement.value === 'wallpaper'`), 'the search keeps its focus and text while the page redraws');
-  shown = await ev(`[...document.querySelectorAll('[data-windows-card] .win-pages button')].map((b) => b.textContent)`);
-  check(shown?.length === 1, 'the filter stays after a redraw');
-  await ev(`(() => { const i = document.querySelector('[data-windows-search]'); i.value = 'zzzz'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-  check(/No Windows page matches/.test(await ev(`document.querySelector('[data-windows-card] .win-pages')?.textContent`) || ''), 'no match: said');
-  await ev(`(() => { const i = document.querySelector('[data-windows-search]'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); i.blur(); })()`);
 
   // a switch in demo: flipped, and said Windows was not changed
   const before = await ev(`document.querySelector('[data-windows-card] [aria-label="Show file name extensions"]')?.getAttribute('aria-checked')`);

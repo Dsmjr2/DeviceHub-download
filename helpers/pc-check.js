@@ -78,8 +78,13 @@ function nvidiaNumber(v) {
   return /^\d{5}$/.test(d) ? `${d.slice(0, 3)}.${d.slice(3)}` : null;
 }
 const DRIVER_OLD_DAYS = 183;
-// the graphics makers' own apps (helpers/pc-check.ps1 finds them: Start menu shortcut, else the usual folder)
-const DRIVER_APPS = { NVIDIA: { id: 'nvidia', name: 'NVIDIA App', exe: 'NVIDIA App.exe' }, AMD: { id: 'amd', name: 'AMD Software', exe: 'RadeonSoftware.exe' } };
+// the makers' own updater apps (helpers/pc-check.ps1 and native-rs find them under Program Files)
+const DRIVER_APPS = {
+  NVIDIA: { id: 'nvidia', name: 'NVIDIA App', exe: 'NVIDIA App.exe' },
+  AMD: { id: 'amd', name: 'AMD Software', exe: 'RadeonSoftware.exe' },
+  Intel: { id: 'intel', name: 'Intel Driver & Support Assistant', exe: 'DSATray.exe' },
+  Gigabyte: { id: 'gigabyte', name: 'GIGABYTE Control Center', exe: 'GCC.exe' },
+};
 function graphicsDriver(f, now = Date.now()) {
   const cards = (f.video || []).filter((v) => v.name && !/virtual|remote|parsec|mirage|dameware|meta|spacedesk|citrix/i.test(v.name));
   if (!cards.length) return result('gpu-driver', 'Graphics driver', 'info', 'No graphics card was read.');
@@ -100,6 +105,69 @@ function graphicsDriver(f, now = Date.now()) {
     }
     return result('gpu-driver', 'Graphics driver', 'ok', `${v.name}: driver ${ver} is up to date.`, link);
   });
+}
+
+// ---- CPU, chipset & BIOS updates ----
+const CPU_OLD_DAYS = 365;
+const daysOld = (d, now) => {
+  if (!d) return null;
+  const t = Date.parse(`${d}T00:00:00Z`);
+  return Number.isFinite(t) ? Math.floor((now - t) / DAY) : null;
+};
+// AMD Chipset Software does not always write InstallDate; its version encodes Y.MM.DD.xxxx (5 = 2023, 6 = 2024, 8 = 2026)
+function amdChipsetDate(version) {
+  const m = /^(\d+)\.(\d{2})\.(\d{2})\./.exec(String(version || '').trim());
+  if (!m) return null;
+  const year = 2018 + Number(m[1]), month = Number(m[2]), dayNum = Number(m[3]);
+  if (year < 2019 || year > 2040 || month < 1 || month > 12 || dayNum < 1 || dayNum > 31) return null;
+  return `${year}-${m[2]}-${m[3]}`;
+}
+function cpuUpdates(f, now = Date.now()) {
+  const cpu = f.cpu, bios = f.bios, chipset = f.chipset;
+  const cpuMaker = DRIVER_PAGES.slice(1).find(([re]) => re.test(`${cpu?.maker || ''} ${cpu?.name || ''}`));
+  const [, boardUrl, boardMaker] = BOARD_SUPPORT.find(([re]) => re.test(`${f.board?.maker || ''}`)) || [];
+
+  const cpuLink = cpuMaker
+    ? (() => { const app = DRIVER_APPS[cpuMaker[1]]; return app && f.driverApps?.[app.id] ? { text: `Open ${app.name}`, app: app.id } : { text: `${cpuMaker[1]} drivers`, url: cpuMaker[2] }; })()
+    : null;
+  const biosLink = boardUrl
+    ? (() => { const app = DRIVER_APPS[boardMaker]; return app && f.driverApps?.[app.id] ? { text: `Open ${app.name}`, app: app.id } : { text: `${boardMaker} BIOS`, url: boardUrl }; })()
+    : null;
+
+  if (!cpu?.name && !bios?.version && !chipset?.version) {
+    return [result('cpu-driver', 'CPU', 'info', 'CPU details were not read.', cpuLink)];
+  }
+
+  const out = [];
+  const isAmd = cpuMaker?.[1] === 'AMD' || /amd/i.test(chipset?.name || '');
+  const chipsetDate = chipset?.date || (isAmd ? amdChipsetDate(chipset?.version) : null);
+  const chipsetAge = daysOld(chipsetDate, now);
+
+  if (cpu?.name || chipset?.version) {
+    const label = cpu?.name || 'CPU';
+    const csText = chipset?.version ? `chipset ${chipset.version}${chipsetDate ? ` (${day(chipsetDate)})` : ''}` : null;
+    if (chipsetAge != null && chipsetAge > CPU_OLD_DAYS) {
+      out.push(result('cpu-driver', 'CPU', 'warn', `${label}${csText ? ` (${csText})` : ''}: chipset driver is over a year old; check for updates.`, cpuLink));
+    } else if (chipsetDate) {
+      out.push(result('cpu-driver', 'CPU', 'ok', `${label}: ${csText} — up to date.`, cpuLink));
+    } else {
+      out.push(result('cpu-driver', 'CPU', 'info', `${label}${csText ? `: ${csText}` : ''}; chipset driver date is not known.`, cpuLink));
+    }
+  }
+
+  if (bios?.version) {
+    const biosAge = daysOld(bios?.date, now);
+    const bText = `BIOS ${bios.version}${bios.date ? ` (${day(bios.date)})` : ''}`;
+    if (biosAge != null && biosAge > CPU_OLD_DAYS) {
+      out.push(result('bios', 'BIOS', 'warn', `${bText}: over a year old; check for updates.`, biosLink));
+    } else if (bios.date) {
+      out.push(result('bios', 'BIOS', 'ok', `${bText} — up to date.`, biosLink));
+    } else {
+      out.push(result('bios', 'BIOS', 'info', `${bText}; release date is not known.`, biosLink));
+    }
+  }
+
+  return out;
 }
 
 // ---- RAM below its rated speed ----
@@ -137,7 +205,7 @@ function ramSpeed(f) {
   if (rated && running && running < rated - 50) {
     return result('ram-speed', 'RAM speed', 'warn', `${running} of ${rated} MT/s. Turn on XMP/EXPO in the BIOS.`, link);
   }
-  return result('ram-speed', 'RAM speed', 'ok', rated ? `RAM runs at ${running} MT/s, its rated speed.` : `RAM runs at ${running} MT/s.`);
+  return result('ram-speed', 'RAM speed', 'ok', rated ? `RAM runs at its rated speed of ${running} MT/s.` : `RAM runs at ${running} MT/s.`);
 }
 
 // ---- devices with errors ----
@@ -205,10 +273,10 @@ function crashes(f) {
 // to delete at the next start no longer count (24 Oct 2026, Shawn: "is the restart actually accurate?": it was not)
 function restartPending(f) {
   const r = f.restart;
-  if (!r) return result('restart', 'Restart', 'info', 'Whether a restart is waiting was not read.');
+  if (!r) return result('restart', 'Restart', 'info', 'Could not check if a restart is pending.');
   if (r.wu) return result('restart', 'Restart', 'warn', 'Windows Update installed an update that finishes on restart.', { text: 'Windows Update', settings: 'windows-update' });
-  if (r.cbs) return result('restart', 'Restart', 'warn', 'A Windows update or feature finishes on restart.', { text: 'Windows Update', settings: 'windows-update' });
-  return result('restart', 'Restart', 'ok', 'No restart is waiting.');
+  if (r.cbs) return result('restart', 'Restart', 'warn', 'A Windows update needs a restart to finish.', { text: 'Windows Update', settings: 'windows-update' });
+  return result('restart', 'Restart', 'ok', 'No restart is pending.');
 }
 
 // ---- what would make games and the network better (24 Oct 2026, Shawn: "even more things that could be optimized to
@@ -246,7 +314,7 @@ function gameMode(f) {
 }
 function backgroundRecording(f) {
   if (f.tune?.bgRecord !== 1) return null;
-  return result('bg-record', 'Background recording', 'warn', 'Xbox Game Bar records the last minutes all the time, which costs frames. Turn off "Record what happened".', { text: 'Captures', settings: 'captures' });
+  return result('bg-record', 'Background recording', 'warn', 'Xbox Game Bar continuously records gameplay in the background, which costs frames. Turn off "Record what happened".', { text: 'Captures', settings: 'captures' });
 }
 function gpuScheduling(f) {
   if (f.tune?.hags !== 1) return null;   // 2 = on; missing = the card or Windows does not offer it
@@ -322,7 +390,7 @@ function refreshRate(f) {
 }
 
 // the checks, in the order shown
-const CHECKS = [diskSpace, driveHealth, graphicsDriver, ramSpeed, deviceErrors, crashes, restartPending,
+const CHECKS = [diskSpace, driveHealth, graphicsDriver, cpuUpdates, ramSpeed, deviceErrors, crashes, restartPending,
   refreshRate, powerPlan, resizableBar, ramChannels, gameMode, backgroundRecording, gpuScheduling, windowedGames, wifi, ethernet, networkLatency, mouseAcceleration];
 
 // the Windows Settings pages a result may open (POST /api/pc-check/open-settings { page }); nothing else is started
@@ -332,6 +400,32 @@ const PC_SETTINGS = {
   graphics: ['explorer.exe', ['ms-settings:display-advancedgraphics']], wifi: ['explorer.exe', ['ms-settings:network-wifi']],
   'power-options': ['control.exe', ['powercfg.cpl']], mouse: ['control.exe', ['main.cpl']],
 };
+const PC_URLS = new Set([...DRIVER_PAGES.map((x) => x[2]), ...BOARD_SUPPORT.map((x) => x[1])]);
+function activeChromeProfile(userData, read = (p) => fs.readFileSync(p, 'utf8')) {
+  try {
+    const p = JSON.parse(read(path.join(userData, 'Local State')))?.profile;
+    const active = Array.isArray(p?.last_active_profiles)
+      ? p.last_active_profiles.filter((n) => typeof n === 'string' && /^[\w .-]{1,64}$/.test(n) && !n.includes('..'))
+      : [];
+    if (!active.length) return null;
+    return active.includes(p?.last_used) ? p.last_used : active[active.length - 1];
+  } catch { return null; }
+}
+function openUrl(url, {
+  start = (cmd, args) => spawn(cmd, args, { detached: true, stdio: 'ignore' }).on('error', () => {}).unref(),
+  chrome = () => { const b = require('./chrome-app').browser(); return b?.name === 'Chrome' ? b : null; },
+  read = (p) => fs.readFileSync(p, 'utf8'),
+} = {}) {
+  if (!PC_URLS.has(url)) throw new Error('unknown support link');
+  const b = chrome();
+  const profile = b ? activeChromeProfile(b.userData, read) : null;
+  if (b && profile) {
+    start(b.exe, [`--profile-directory=${profile}`, url]);
+  } else {
+    start('explorer.exe', [url]);
+  }
+  return { ok: true };
+}
 function openSettings(page, { start = (cmd, args) => spawn(cmd, args, { detached: true, stdio: 'ignore' }).on('error', () => {}).unref() } = {}) {
   const s = Object.prototype.hasOwnProperty.call(PC_SETTINGS, page) ? PC_SETTINGS[page] : null;
   if (!s) throw new Error('unknown settings page');
@@ -405,8 +499,10 @@ function appPath(id, facts = cache.facts, { exists = fs.existsSync } = {}) {
   const a = Object.values(DRIVER_APPS).find((x) => x.id === id);
   const p = a && facts?.driverApps?.[id];
   if (!p || typeof p !== 'string') return null;
-  const pf = `${(process.env.ProgramFiles || 'C:\\Program Files').toLowerCase()}\\`;
-  if (path.win32.basename(p).toLowerCase() !== a.exe.toLowerCase() || !p.toLowerCase().startsWith(pf) || p.includes('..') || !exists(p)) return null;
+  const roots = [process.env.ProgramFiles || 'C:\\Program Files', process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)']
+    .map((r) => `${r.toLowerCase()}\\`);
+  const low = p.toLowerCase();
+  if (path.win32.basename(p).toLowerCase() !== a.exe.toLowerCase() || !roots.some((r) => low.startsWith(r)) || p.includes('..') || !exists(p)) return null;
   return p;
 }
 function openApp(id, { start = (p) => spawn(p, [], { cwd: path.dirname(p), detached: true, stdio: 'ignore', windowsHide: false }).on('error', () => {}).unref() } = {}) {
@@ -462,5 +558,5 @@ async function readNow({ screens = null } = {}) {
   try { return await pending; } finally { pending = null; }
 }
 
-module.exports = { check, openApp, openSettings, fix, CHECKS, PC_SETTINGS, _test: { gatherPs, appPath, DRIVER_APPS, runChecks, summary, diskSpace, driveHealth, graphicsDriver, ramSpeed, deviceErrors, crashes, restartPending, nvidiaNumber, partSpeed, bugcheckCode,
+module.exports = { check, openApp, openSettings, openUrl, CHECKS, PC_SETTINGS, PC_URLS, fix, _test: { gatherPs, appPath, DRIVER_APPS, runChecks, summary, diskSpace, driveHealth, graphicsDriver, cpuUpdates, CPU_OLD_DAYS, ramSpeed, deviceErrors, crashes, restartPending, nvidiaNumber, partSpeed, bugcheckCode,
   powerPlan, gameMode, backgroundRecording, gpuScheduling, windowedGames, resizableBar, ramChannels, channelOf, wifi, ethernet, networkLatency, mouseAcceleration, refreshRate, fastPlan, PLAN } };

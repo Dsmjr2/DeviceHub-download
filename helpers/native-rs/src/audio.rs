@@ -948,111 +948,126 @@ unsafe extern "system" fn enum_chrome_cb(hwnd: isize, lparam: isize) -> i32 {
     1
 }
 
-fn chrome_mic_in_use() -> bool {
-    use windows::Win32::System::Registry::{
-        RegCloseKey, RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_CURRENT_USER,
-        KEY_READ,
-    };
-    // SAFETY: Win32 registry call using null-terminated UTF-16 strings and properly sized stack/Vec buffers.
-    unsafe {
-        let sub = to_wide("Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\microphone\\NonPackaged");
-        let mut hkey = HKEY::default();
-        if RegOpenKeyExW(
-            HKEY_CURRENT_USER,
-            windows::core::PCWSTR(sub.as_ptr()),
-            0,
-            KEY_READ,
-            &mut hkey,
-        )
-        .is_err()
-        {
-            return false;
+const MIC_STORE: &str = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone";
+
+// the subkey names of an open registry key
+// SAFETY: the caller passes a key it opened with KEY_READ; names are read into a fixed buffer with its length.
+unsafe fn sub_keys(hkey: windows::Win32::System::Registry::HKEY) -> Vec<Vec<u16>> {
+    use windows::Win32::System::Registry::RegEnumKeyExW;
+    let mut out = Vec::new();
+    for idx in 0u32.. {
+        let mut name_buf = [0u16; 260];
+        let mut name_len = name_buf.len() as u32;
+        if RegEnumKeyExW(hkey, idx, windows::core::PWSTR(name_buf.as_mut_ptr()), &mut name_len, None, windows::core::PWSTR::null(), None, None).is_err() {
+            break;
         }
-        let mut in_use = false;
-        for idx in 0u32.. {
-            let mut name_buf = [0u16; 260];
-            let mut name_len = name_buf.len() as u32;
-            if RegEnumKeyExW(
-                hkey,
-                idx,
-                windows::core::PWSTR(name_buf.as_mut_ptr()),
-                &mut name_len,
-                None,
-                windows::core::PWSTR::null(),
-                None,
-                None,
-            )
-            .is_err()
-            {
-                break;
-            }
-            let name = String::from_utf16_lossy(&name_buf[..name_len as usize]);
-            if !contains_ci(&name, "chrome.exe") {
-                continue;
-            }
-            let mut sub_key = HKEY::default();
-            if RegOpenKeyExW(
-                hkey,
-                windows::core::PCWSTR(name_buf.as_ptr()),
-                0,
-                KEY_READ,
-                &mut sub_key,
-            )
-            .is_ok()
-            {
-                let mut start_v: u64 = 0;
-                let mut stop_v: u64 = 1;
-                let mut sz = 8u32;
-                let s_name = to_wide("LastUsedTimeStart");
-                let e_name = to_wide("LastUsedTimeStop");
-                let ok1 = RegQueryValueExW(
-                    sub_key,
-                    windows::core::PCWSTR(s_name.as_ptr()),
-                    None,
-                    None,
-                    Some(&mut start_v as *mut u64 as *mut u8),
-                    Some(&mut sz),
-                )
-                .is_ok();
-                sz = 8;
-                let ok2 = RegQueryValueExW(
-                    sub_key,
-                    windows::core::PCWSTR(e_name.as_ptr()),
-                    None,
-                    None,
-                    Some(&mut stop_v as *mut u64 as *mut u8),
-                    Some(&mut sz),
-                )
-                .is_ok();
-                let _ = RegCloseKey(sub_key);
-                if ok1 && ok2 && start_v != 0 && stop_v == 0 {
-                    in_use = true;
-                    break;
-                }
-            }
-        }
-        let _ = RegCloseKey(hkey);
-        in_use
+        let mut v = name_buf[..name_len as usize].to_vec();
+        v.push(0);
+        out.push(v);
     }
+    out
+}
+
+// Windows writes LastUsedTimeStop = 0 while a program is using the microphone
+// SAFETY: the caller passes an open key and a null-terminated UTF-16 name; values are read into 8-byte u64s.
+unsafe fn key_in_use(parent: windows::Win32::System::Registry::HKEY, name: &[u16]) -> bool {
+    use windows::Win32::System::Registry::{RegCloseKey, RegOpenKeyExW, RegQueryValueExW, HKEY, KEY_READ};
+    let mut k = HKEY::default();
+    if RegOpenKeyExW(parent, windows::core::PCWSTR(name.as_ptr()), 0, KEY_READ, &mut k).is_err() {
+        return false;
+    }
+    let (mut start_v, mut stop_v): (u64, u64) = (0, 1);
+    let s_name = to_wide("LastUsedTimeStart");
+    let e_name = to_wide("LastUsedTimeStop");
+    let mut sz = 8u32;
+    let ok1 = RegQueryValueExW(k, windows::core::PCWSTR(s_name.as_ptr()), None, None, Some(&mut start_v as *mut u64 as *mut u8), Some(&mut sz)).is_ok();
+    sz = 8;
+    let ok2 = RegQueryValueExW(k, windows::core::PCWSTR(e_name.as_ptr()), None, None, Some(&mut stop_v as *mut u64 as *mut u8), Some(&mut sz)).is_ok();
+    let _ = RegCloseKey(k);
+    ok1 && ok2 && start_v != 0 && stop_v == 0
+}
+
+// (30 Nov 2026) every program using a microphone right now, lower case: a desktop program by its exe name without
+// ".exe" (chrome, msedge, zoom, teams), a Store app by its package family (msteams_8wekyb3d8bbwe, the new Teams).
+// Before, only Chrome was looked at, so a Meet call in Edge stayed muted.
+fn mic_users() -> Vec<String> {
+    use windows::Win32::System::Registry::{RegCloseKey, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER, KEY_READ};
+    let mut out = Vec::new();
+    // SAFETY: Win32 registry calls on keys opened here, null-terminated UTF-16 names, fixed-size buffers.
+    unsafe {
+        let store = to_wide(MIC_STORE);
+        let mut root = HKEY::default();
+        if RegOpenKeyExW(HKEY_CURRENT_USER, windows::core::PCWSTR(store.as_ptr()), 0, KEY_READ, &mut root).is_err() {
+            return out;
+        }
+        for name in sub_keys(root) {
+            let text = String::from_utf16_lossy(&name[..name.len() - 1]);
+            if text.eq_ignore_ascii_case("NonPackaged") {
+                let mut np = HKEY::default();
+                if RegOpenKeyExW(root, windows::core::PCWSTR(name.as_ptr()), 0, KEY_READ, &mut np).is_ok() {
+                    for exe in sub_keys(np) {
+                        if key_in_use(np, &exe) {
+                            let path = String::from_utf16_lossy(&exe[..exe.len() - 1]).to_lowercase();
+                            let file = path.rsplit('#').next().unwrap_or("").to_string();
+                            out.push(file.strip_suffix(".exe").unwrap_or(&file).to_string());
+                        }
+                    }
+                    let _ = RegCloseKey(np);
+                }
+            } else if key_in_use(root, &name) {
+                out.push(text.to_lowercase());
+            }
+        }
+        let _ = RegCloseKey(root);
+    }
+    out
+}
+
+// (30 Nov 2026, Shawn: checking every 2 s "seems absurd") Windows signals the microphone store whenever a program
+// starts or stops using a mic; each change is passed on as "mic EVT 00 1" and the Anker guard looks then. Started by
+// the guard's first look, one thread for the helper's life.
+static MIC_WATCH: std::sync::Once = std::sync::Once::new();
+fn mic_watch() {
+    MIC_WATCH.call_once(|| {
+        std::thread::spawn(|| {
+            use windows::Win32::System::Registry::{RegCloseKey, RegNotifyChangeKeyValue, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER, KEY_NOTIFY, REG_NOTIFY_CHANGE_LAST_SET, REG_NOTIFY_CHANGE_NAME};
+            // SAFETY: the key is opened and closed on this thread; the notify call blocks until a change.
+            unsafe {
+                let store = to_wide(MIC_STORE);
+                let mut k = HKEY::default();
+                if RegOpenKeyExW(HKEY_CURRENT_USER, windows::core::PCWSTR(store.as_ptr()), 0, KEY_NOTIFY, &mut k).is_err() {
+                    return;
+                }
+                loop {
+                    let r = RegNotifyChangeKeyValue(k, true, REG_NOTIFY_CHANGE_LAST_SET | REG_NOTIFY_CHANGE_NAME, None, false);
+                    if r.is_err() {
+                        break;
+                    }
+                    crate::say("mic EVT 00 1");
+                }
+                let _ = RegCloseKey(k);
+            }
+        });
+    });
 }
 
 pub fn mic_guard_look() -> Value {
+    mic_watch();
+    // browser windows only: their titles say whether a Meet, Chat, Teams or Zoom call is open in a tab
     let pids: HashSet<u32> = pid_name_map()
         .into_iter()
-        .filter(|(_, name)| name.eq_ignore_ascii_case("chrome"))
+        .filter(|(_, name)| name.eq_ignore_ascii_case("chrome") || name.eq_ignore_ascii_case("msedge"))
         .map(|(pid, _)| pid)
         .collect();
-    let mut ctx = EnumCtx {
-        pids,
-        titles: Vec::new(),
-    };
-    // SAFETY: Win32 window/tray/GDI call on valid HWND/HINSTANCE/resource with initialized structs.
+    let mut ctx = EnumCtx { pids, titles: Vec::new() };
+    // SAFETY: EnumWindows with a callback that reads the context passed here, valid for the call.
     unsafe {
         EnumWindows(enum_chrome_cb, (&mut ctx as *mut EnumCtx) as isize);
     }
     json!({
         "titles": ctx.titles,
-        "chromeMic": chrome_mic_in_use(),
+        "micApps": mic_users(),
+        "watching": true,
     })
 }
 

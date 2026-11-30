@@ -62,6 +62,10 @@ async function handle(req, res, url, { send, readBody, backups, log = () => {} }
       const { app } = await readBody(req);
       return send(res, 200, require('./pc-check').openApp(String(app || '')));
     }
+    if (p === '/api/pc-check/open-url' && req.method === 'POST') {
+      const { url: target } = await readBody(req);
+      return send(res, 200, require('./pc-check').openUrl(String(target || '')));
+    }
     if (p === '/api/startup-apps' && req.method === 'GET') return send(res, 200, await require('./startup-apps').list(url.searchParams.has('fresh')));
     if (p === '/api/startup-apps/set' && req.method === 'POST') {
       const { id, on } = await readBody(req);

@@ -17,7 +17,11 @@ import { everyVisible } from '../core/visible-timer.js';
 import { wifiPause } from './wifi-pause.js';
 import { startupApps } from './startup-apps.js';
 
-const link = (text, url) => h('a', { href: url, target: '_blank', rel: 'noopener' }, text);
+const openUrl = (url) => {
+  if (isDemo() || !/^https:\/\//i.test(url || '')) return;
+  env.api('/api/pc-check/open-url', { url }).catch(() => window.open(url, '_blank', 'noopener'));
+};
+const link = (text, url) => h('button', { type: 'button', class: 'pcc-pill', onclick: () => openUrl(url) }, text);
 
 // ---------- Temperatures and fans ----------
 const DEMO_TEMPS = () => {
@@ -249,24 +253,27 @@ async function turnOffMouseAccel() {
 }
 const resultLink = (l, id) => {
   const act = !l ? null
-    : l.app ? h('button', { class: 'pcc-link', onclick: () => openApp(l) }, l.text)
-      : l.settings ? h('button', { class: 'pcc-link', onclick: () => openSettings(l) }, l.text)
-        : l.fix ? h('button', { class: 'pcc-link', disabled: !!fixing, onclick: () => runFix(l) }, fixing === l.fix ? 'Switching…' : l.text)
-          : l.page ? h('a', { class: 'pcc-link', href: `#/${l.page}` }, l.text)
-            : h('small', { class: 'pcc-src' }, link(l.text, l.url));
+    : l.app ? h('button', { type: 'button', class: 'pcc-pill', onclick: () => openApp(l) }, l.text)
+      : l.settings ? h('button', { type: 'button', class: 'pcc-pill', onclick: () => openSettings(l) }, l.text)
+        : l.fix ? h('button', { type: 'button', class: 'pcc-pill', disabled: !!fixing, onclick: () => runFix(l) }, fixing === l.fix ? 'Switching…' : l.text)
+          : l.page ? h('a', { class: 'pcc-pill', href: `#/${l.page}` }, l.text)
+            : link(l.text, l.url);
   if (id === 'mouse-accel') {
-    const quick = h('button', { class: 'pcc-link', disabled: !!fixing, onclick: turnOffMouseAccel }, fixing === 'mouse-accel' ? 'Turning off…' : 'Turn off now');
+    const quick = h('button', { type: 'button', class: 'pcc-pill', disabled: !!fixing, onclick: turnOffMouseAccel }, fixing === 'mouse-accel' ? 'Turning off…' : 'Turn off now');
     return h('div', { class: 'pcc-actions' }, quick, act);
   }
   return act;
 };
 const cell = (r) => {
+  const actions = Array.isArray(r.links) && r.links.length > 1
+    ? h('div', { class: 'pcc-actions' }, ...r.links.map((l) => resultLink(l, r.id)))
+    : resultLink(r.link, r.id);
   return h('div', { class: 'pcc-cell' },
     h('span', { class: `pcc-dot ${r.level}`, 'aria-label': r.level === 'warn' ? 'Look at this' : r.level === 'ok' ? 'Fine' : 'Note' }),
     h('div', { style: { flex: 1, minWidth: 0 } },
       h('div', { class: 'pcc-head-row' }, h('b', { class: 'pcc-title' }, r.title)),
       h('span', { class: 'pcc-line' }, r.line),
-      resultLink(r.link, r.id)));
+      actions));
 };
 // the summary of what is fine: each title once, in order ("Free space, drive health, crashes: all fine.")
 export function okSummary(results) {
@@ -275,50 +282,75 @@ export function okSummary(results) {
   return `${t.map((x, i) => (i ? lowerFirst(x) : x)).join(', ')}: all fine.`;
 }
 export function splitResults(results) {
-  // shown: what needs a look, notes, free space, and the graphics driver (it carries the driver app); the rest goes in the summary
-  const shown = results.filter((r) => r.level !== 'ok' || r.id === 'gpu-driver' || r.id === 'disk-space');
-  // keep warnings first so critical items stay on top; for all others maintain stable original order so toggles never shift position
-  shown.sort((a, b) => {
-    const isWarnA = a.level === 'warn' ? 0 : 1;
-    const isWarnB = b.level === 'warn' ? 0 : 1;
-    if (isWarnA !== isWarnB) return isWarnA - isWarnB;
-    return results.indexOf(a) - results.indexOf(b);
-  });
-  return { shown, fine: results.filter((r) => !shown.includes(r)) };
+  // shown: what needs a look, notes, free space, graphics driver, CPU, and BIOS; network-jitter lives in the connection strip
+  const shown = results.filter((r) => r.id !== 'network-jitter' && (r.level !== 'ok' || r.id === 'gpu-driver' || r.id === 'cpu-driver' || r.id === 'bios' || r.id === 'disk-space'));
+  // keep stable original order so items never jump around on Check again
+  return { shown, fine: results.filter((r) => r.id !== 'network-jitter' && !shown.includes(r)) };
 }
 export function pcCheckCard(rerender) {
   redrawCheck = rerender;
   const opened = Date.now() - lastDrawn > 10000; lastDrawn = Date.now();
   if ((!check && !checkErr && !checking) || (opened && !checking && Date.now() - checkAt > 60000)) queueMicrotask(() => runCheck(false));
   if (!check && !checkErr) return loadingCard('PC check', 3);
-  const s = check?.summary;
   const { shown, fine } = splitResults(check?.results || []);
   const head = [h('h2', {}, 'PC check'),
     h('span', { class: 'spacer' }), button(checking ? 'Checking' : 'Check again', () => runCheck(true), { kind: 'ghost small', ic: 'refresh', disabled: checking })];
   const sum = okSummary(fine);
   const lat = check?.latency;
-  const routerOk = lat && lat.gwMs <= 25 && lat.gwJitter < 20;
+  const gwLevel = !lat || lat.gwMs == null ? 'ok'
+    : (lat.gwMs > 50 || lat.gwJitter >= 35) ? 'bad'
+      : (lat.gwMs > 25 || lat.gwJitter >= 20) ? 'warn'
+        : 'ok';
+  const inLevel = !lat || lat.inMs == null ? 'ok'
+    : (lat.inMs > 120 || lat.inJitter >= 50) ? 'bad'
+      : (lat.inMs > 70 || lat.inJitter >= 30) ? 'warn'
+        : 'ok';
+  const rank = { ok: 0, warn: 1, bad: 2 };
+  const netLevel = rank[gwLevel] >= rank[inLevel] ? gwLevel : inLevel;
   const netQuality = !lat || lat.gwMs == null ? null
-    : !routerOk ? 'Local Wi-Fi delay or lag spikes'
-      : (lat.inMs != null && (lat.inJitter >= 30 || lat.inMs > 90)) ? 'Outside internet lag (ISP / server)'
-        : 'Smooth gaming connection';
+    : gwLevel !== 'ok' ? 'Unstable connection'
+      : inLevel !== 'ok' ? 'Slow internet connection'
+        : 'Good connection';
+  const netNote = !lat || lat.gwMs == null ? null
+    : gwLevel !== 'ok' ? 'Wi-Fi ping spikes to your router (interference or background scans).'
+      : inLevel !== 'ok' ? 'Wi-Fi to router is fast; higher ping is from your ISP or game servers.'
+        : null;
 
   const latStrip = lat && lat.gwMs != null ? h('div', { class: 'pcc-net-strip' },
-    h('span', { class: `pcc-net-tag ${routerOk ? 'ok' : 'warn'}` }, netQuality),
-    h('span', { class: `pcc-net-stat${lat.gwJitter >= 20 || lat.gwMs > 35 ? ' warn' : ''}` },
-      h('span', { class: 'muted' }, 'Wi-Fi to router '),
-      h('b', {}, `${Math.round(lat.gwMs)}ms`),
-      lat.gwJitter > 2 ? h('small', { class: 'faint' }, ` (±${lat.gwJitter}ms spike)`) : null),
-    lat.inMs != null ? h('span', { class: `pcc-net-stat${lat.inJitter >= 30 || lat.inMs > 90 ? ' warn' : ''}` },
-      h('span', { class: 'muted' }, 'Internet ping '),
-      h('b', {}, `${Math.round(lat.inMs)}ms`),
-      lat.inJitter > 4 ? h('small', { class: 'faint' }, ` (±${lat.inJitter}ms spike)`) : null) : null,
-    check?.wifi?.band && !/invalid/i.test(check.wifi.band) ? h('span', { class: 'pcc-net-wifi faint' }, `Wi-Fi · ${check.wifi.band}`) : null) : null;
+    h('div', { class: 'pcc-net-row' },
+      h('span', { class: `pcc-net-tag ${netLevel}` }, netQuality),
+      h('span', { class: `pcc-net-stat ${gwLevel}` },
+        h('span', { class: 'muted' }, 'Wi-Fi to router '),
+        h('b', {}, `${Math.round(lat.gwMs)}ms`),
+        lat.gwJitter > 2 ? h('small', { class: 'faint' }, ` (±${lat.gwJitter}ms spike)`) : null),
+      lat.inMs != null ? h('span', { class: `pcc-net-stat ${inLevel}` },
+        h('span', { class: 'muted' }, 'Internet ping '),
+        h('b', {}, `${Math.round(lat.inMs)}ms`),
+        lat.inJitter > 4 ? h('small', { class: 'faint' }, ` (±${lat.inJitter}ms spike)`) : null) : null,
+      check?.wifi?.band && !/invalid/i.test(check.wifi.band) ? h('span', { class: 'pcc-net-wifi faint' }, `Wi-Fi · ${check.wifi.band}`) : null),
+    netNote ? h('div', { class: 'pcc-net-note faint' }, netNote) : null)
+    : h('div', { class: 'pcc-net-strip' },
+      h('div', { class: 'pcc-net-row' },
+        h('span', { class: 'pcc-net-tag' }, 'Connection'),
+        h('span', { class: 'muted' }, 'Ping not read yet — press Check again'),
+        check?.wifi?.band && !/invalid/i.test(check.wifi.band) ? h('span', { class: 'pcc-net-wifi faint' }, `Wi-Fi · ${check.wifi.band}`) : null));
+
+  // Fixed columns: Graphics driver + CPU + BIOS on the left; Free space + any other alerts on the right
+  const left = [
+    ...shown.filter((r) => r.id === 'gpu-driver'),
+    ...shown.filter((r) => r.id === 'cpu-driver'),
+    ...shown.filter((r) => r.id === 'bios'),
+  ];
+  const right = [
+    ...shown.filter((r) => r.id === 'disk-space'),
+    ...shown.filter((r) => r.id !== 'gpu-driver' && r.id !== 'cpu-driver' && r.id !== 'bios' && r.id !== 'disk-space'),
+  ];
   return card(head,
     checkErr ? h('p', { class: 'faint' }, `The check could not run: ${checkErr}`) : null,
     latStrip,
-    wifiPause({ redraw: rerender }),
-    h('div', { class: 'pcc-grid' }, ...shown.map(cell)),
+    h('div', { class: 'pcc-grid' },
+      h('div', { class: 'pcc-col' }, ...left.map(cell)),
+      h('div', { class: 'pcc-col' }, ...right.map(cell))),
     appNote ? h('p', { class: 'faint pcc-foot' }, appNote) : null,
     sum ? h('details', { class: 'pcc-ok', open: okOpen, ontoggle: (e) => { okOpen = e.target.open; } },
       h('summary', {}, h('span', { class: 'pcc-dot ok' }), h('span', {}, sum)),

@@ -29,32 +29,16 @@ const SWITCHES = {
 const ms = (page) => ['explorer.exe', [`ms-settings:${page}`]];
 // [id, group, title, hint, command]; the group order is the order shown
 const PAGES = [
-  ['sound', 'Sound', 'Sound', 'Output and input device, volume', ms('sound')],
-  ['volume-mixer', 'Sound', 'Volume mixer', 'Each app\'s volume and device', ms('apps-volume')],
-  ['sound-devices', 'Sound', 'Sound control panel', 'Playback and recording devices, the classic panel', ['control.exe', ['mmsys.cpl']]],
-  ['display', 'Display', 'Display', 'Scale, resolution, arrangement', ms('display')],
-  ['nightlight', 'Display', 'Night light', 'Warmer colours in the evening', ms('nightlight')],
-  ['graphics', 'Display', 'Graphics', 'Which graphics card each app uses', ms('display-advancedgraphics')],
-  ['background', 'Display', 'Background', 'Wallpaper and slideshow', ms('personalization-background')],
-  ['taskbar', 'Display', 'Taskbar', 'Icons, alignment, hiding', ms('taskbar')],
+  ['sound', 'Sound & display', 'Sound', 'Output and input device, volume', ms('sound')],
+  ['volume-mixer', 'Sound & display', 'Volume mixer', 'Each app\'s volume and device', ms('apps-volume')],
+  ['sound-devices', 'Sound & display', 'Sound control panel', 'Playback and recording devices, the classic panel', ['control.exe', ['mmsys.cpl']]],
+  ['display', 'Sound & display', 'Display', 'Scale, resolution, arrangement', ms('display')],
   ['bluetooth', 'Devices', 'Bluetooth & devices', 'Pair and remove devices', ms('bluetooth')],
-  ['mouse', 'Devices', 'Mouse', 'Buttons, scrolling, pointer', ms('mousetouchpad')],
-  ['keyboard', 'Devices', 'Typing and keyboard', 'Languages, layouts, text suggestions', ms('typing')],
-  ['printers', 'Devices', 'Printers & scanners', 'Add or remove a printer', ms('printers')],
   ['device-manager', 'Devices', 'Device Manager', 'Drivers and hardware problems', ['control.exe', ['hdwwiz.cpl']]],
-  ['notifications', 'System', 'Notifications', 'Do not disturb, which apps may notify', ms('notifications')],
-  ['power', 'System', 'Power', 'Power mode, sleep and screen off', ms('powersleep')],
-  ['storage', 'System', 'Storage', 'Free up space, Storage Sense', ms('storagesense')],
-  ['clipboard', 'System', 'Clipboard', 'Clipboard history (Win+V)', ms('clipboard')],
-  ['date-time', 'System', 'Date & time', 'Time zone and clock sync', ms('dateandtime')],
-  ['windows-update', 'System', 'Windows Update', 'Updates and restarts', ms('windowsupdate')],
-  // Task Manager asks for administrator rights where the person has them: started directly it fails (740), so it goes
-  // through cmd's start (ShellExecute), which shows Windows' own prompt when one is needed
-  ['task-manager', 'System', 'Task Manager', 'What is running, start-up apps', ['cmd.exe', ['/d', '/c', 'start', '""', 'taskmgr.exe']]],
-  ['apps', 'Apps', 'Installed apps', 'Uninstall or change an app', ms('appsfeatures')],
-  ['default-apps', 'Apps', 'Default apps', 'Which app opens each file and link', ms('defaultapps')],
-  ['game-mode', 'Apps', 'Game Mode', 'Windows\' own game setting', ms('gaming-gamemode')],
-  ['game-bar', 'Apps', 'Game Bar', 'Win+G overlay and its shortcuts', ms('gaming-gamebar')],
+  ['storage', 'System & apps', 'Storage', 'Free up space, Storage Sense', ms('storagesense')],
+  ['power-options', 'System & apps', 'Power Options', 'Choose or customize a power plan', ['control.exe', ['powercfg.cpl']]],
+  ['apps', 'System & apps', 'Installed apps', 'Uninstall or change an app', ms('appsfeatures')],
+  ['default-apps', 'System & apps', 'Default apps', 'Which app opens each file and link', ms('defaultapps')],
   ['network', 'Network & privacy', 'Network & internet', 'Wi-Fi, Ethernet, VPN', ms('network-status')],
   ['microphone-privacy', 'Network & privacy', 'Microphone access', 'Which apps may use the microphone', ms('privacy-microphone')],
   ['camera-privacy', 'Network & privacy', 'Camera access', 'Which apps may use the camera', ms('privacy-webcam')],
@@ -71,6 +55,55 @@ const deps = {
   start: (cmd, args) => new Promise((resolve, reject) => { const c = spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: cmd === 'cmd.exe' }); c.on('error', reject); c.on('spawn', () => { c.unref(); resolve(); }); }),
   // tells running apps the theme changed and Explorer to redraw (best effort: the value is already saved)
   announce: () => new Promise((resolve) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ANNOUNCE], { windowsHide: true, timeout: 20000 }, () => resolve())),
+  // restores and brings the opened Settings / Control Panel window to the front so it never opens minimized behind DeviceHub
+  focus: (p) => new Promise((resolve) => {
+    const title = p.run[0] === 'explorer.exe' ? 'Settings'
+      : p.id === 'sound-devices' ? 'Sound'
+        : p.id === 'device-manager' ? 'Device Manager'
+          : p.id === 'power-options' ? 'Power Options' : null;
+    if (!title) return resolve();
+    const cmd = [
+      "Add-Type -Namespace DH -Name Fw -MemberDefinition '",
+      'public struct R { public int L, T, Ri, B; }',
+      'public delegate bool Cb(System.IntPtr h, System.IntPtr l);',
+      '[DllImport("user32.dll")] public static extern bool EnumWindows(Cb cb, System.IntPtr l);',
+      '[DllImport("user32.dll")] public static extern bool IsWindowVisible(System.IntPtr h);',
+      '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(System.IntPtr h, System.Text.StringBuilder s, int n);',
+      '[DllImport("user32.dll")] public static extern bool GetWindowRect(System.IntPtr h, out R r);',
+      '[DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int c);',
+      '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h);',
+      '[DllImport("user32.dll")] public static extern bool BringWindowToTop(System.IntPtr h);',
+      '[DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();',
+      '[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr h, out uint pid);',
+      '[DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();',
+      '[DllImport("user32.dll")] public static extern bool AttachThreadInput(uint a, uint b, bool f);',
+      '[DllImport("user32.dll")] public static extern bool SetWindowPos(System.IntPtr h, System.IntPtr after, int x, int y, int cx, int cy, uint f);',
+      "'; ",
+      '$find = { param($want, $sub) $res = [System.IntPtr]::Zero; ',
+      '$cb = [DH.Fw+Cb]{ param($h,$l) if ([DH.Fw]::IsWindowVisible($h)) { $sb = New-Object System.Text.StringBuilder 256; [void][DH.Fw]::GetWindowText($h,$sb,256); $t = $sb.ToString(); ',
+      'if (($sub -and $t -like "*$want*") -or (-not $sub -and ($t -eq $want -or $t -like "*\\$want"))) { $script:foundH = $h; return $false } }; $true }; ',
+      '$script:foundH = [System.IntPtr]::Zero; [void][DH.Fw]::EnumWindows($cb, [System.IntPtr]::Zero); $script:foundH }; ',
+      `for ($i=0; $i -lt 24; $i++) { Start-Sleep -Milliseconds 150; $h = & $find '${title}' $false; `,
+      'if ($h -ne [System.IntPtr]::Zero) { ',
+      '$dh = & $find "DeviceHub" $true; ',
+      '$fg = [DH.Fw]::GetForegroundWindow(); $p1 = [uint32]0; $fgTid = [DH.Fw]::GetWindowThreadProcessId($fg, [ref]$p1); $curTid = [DH.Fw]::GetCurrentThreadId(); ',
+      'if ($fgTid -and $fgTid -ne $curTid) { [void][DH.Fw]::AttachThreadInput($curTid, $fgTid, $true) } ',
+      '[void][DH.Fw]::ShowWindow($h, 9); ',
+      '$flags = [uint32]0x0043; $nx = 0; $ny = 0; ',
+      'if ($dh -ne [System.IntPtr]::Zero) { $dr = New-Object DH.Fw+R; $wr = New-Object DH.Fw+R; ',
+      'if ([DH.Fw]::GetWindowRect($dh, [ref]$dr) -and [DH.Fw]::GetWindowRect($h, [ref]$wr)) { ',
+      '$w = $wr.Ri - $wr.L; $ht = $wr.B - $wr.T; ',
+      '$cx = $wr.L + [int]($w / 2); $cy = $wr.T + [int]($ht / 2); ',
+      'if ($cx -lt $dr.L -or $cx -gt $dr.Ri -or $cy -lt $dr.T -or $cy -gt $dr.B) { ',
+      '$nx = $dr.L + [math]::Max(40, [int](($dr.Ri - $dr.L - $w) / 2)); $ny = $dr.T + [math]::Max(40, [int](($dr.B - $dr.T - $ht) / 2)); $flags = [uint32]0x0041 } } } ',
+      '[void][DH.Fw]::SetWindowPos($h, [System.IntPtr](-1), $nx, $ny, 0, 0, $flags); ',
+      '[void][DH.Fw]::SetWindowPos($h, [System.IntPtr](-2), 0, 0, 0, 0, 0x0043); ',
+      '[void][DH.Fw]::BringWindowToTop($h); [void][DH.Fw]::SetForegroundWindow($h); ',
+      'if ($fgTid -and $fgTid -ne $curTid) { [void][DH.Fw]::AttachThreadInput($curTid, $fgTid, $false) } ',
+      'break } }',
+    ].join('');
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], { windowsHide: true, timeout: 6000 }, () => resolve());
+  }),
 };
 const ANNOUNCE = "Add-Type -Namespace DH -Name Win -MemberDefinition '[DllImport(\"user32.dll\", CharSet=CharSet.Unicode)] public static extern System.IntPtr SendMessageTimeout(System.IntPtr h, uint m, System.UIntPtr w, string l, uint f, uint t, out System.UIntPtr r); [DllImport(\"shell32.dll\")] public static extern void SHChangeNotify(int e, uint f, System.IntPtr a, System.IntPtr b);'; $r = [System.UIntPtr]::Zero; [void][DH.Win]::SendMessageTimeout([System.IntPtr]0xffff, 0x1A, [System.UIntPtr]::Zero, 'ImmersiveColorSet', 2, 3000, [ref]$r); [void][DH.Win]::SendMessageTimeout([System.IntPtr]0xffff, 0x1A, [System.UIntPtr]::Zero, 'ShellState', 2, 3000, [ref]$r); [DH.Win]::SHChangeNotify(0x08000000, 0, [System.IntPtr]::Zero, [System.IntPtr]::Zero)";
 
@@ -138,6 +171,7 @@ async function open(id) {
   const p = PAGES.find((x) => x.id === id);
   if (!p) throw new Error('unknown settings page');
   try { await deps.start(p.run[0], p.run[1]); } catch (e) { throw new Error(`Windows did not open ${p.title} (${e.message})`); }
+  deps.focus(p).catch(() => {});
   return { ok: true };
 }
 

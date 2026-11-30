@@ -1,10 +1,11 @@
 {
-  "version": "1.73",
-  "commit": "a4ec413306537f2f2a6c5a2e2201623cbb4a57aa",
+  "version": "1.74",
+  "commit": "aee3d491edaa9408b7da26e9cb72821eed1f0f30",
   "notes": [
-    "Battery care: put back the last profile's values, not the game's…",
-    "Windows settings: Round 0 fixes",
-    "PC page: Windows settings card (dark mode, file extensions, hidden…",
-    "PC check: unbranded RAM's rating from its part number"
+    "Anker mic guard: Teams/Zoom only while using a mic, Edge counts…",
+    "Remove Low-memory window toggle from Settings (always default)",
+    "Find visible Windows settings window and center on DeviceHub monitor",
+    "Bring opened Windows settings and Power Options above active window",
+    "Plus 15 more fixes and improvements"
   ]
 }

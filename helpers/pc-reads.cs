@@ -462,6 +462,42 @@ public static class PcCheck {
         { "configured", Raw(m["ConfiguredClockSpeed"]) }, { "gb", Math.Round(Dbl(m["Capacity"]) / 1073741824.0) }, { "type", Raw(m["SMBIOSMemoryType"]) } }).ToList();
     } catch (Exception e) { Note("ram", e); }
     try { var b = Wmi("SELECT Manufacturer, Product FROM Win32_BaseBoard").FirstOrDefault(); o["board"] = new Dictionary<string, object> { { "maker", b == null ? null : Str(b["Manufacturer"]) }, { "model", b == null ? null : Str(b["Product"]) } }; } catch (Exception e) { Note("board", e); }
+    try {
+      var p = Wmi("SELECT Name, Manufacturer FROM Win32_Processor").FirstOrDefault();
+      o["cpu"] = p == null ? null : new Dictionary<string, object> { { "name", (Str(p["Name"]) ?? "").Trim() }, { "maker", (Str(p["Manufacturer"]) ?? "").Trim() } };
+    } catch (Exception e) { Note("cpu", e); }
+    try {
+      var bi = Wmi("SELECT SMBIOSBIOSVersion, Manufacturer, ReleaseDate FROM Win32_BIOS").FirstOrDefault();
+      object bdate = null;
+      if (bi != null) {
+        var rd = Str(bi["ReleaseDate"]);
+        if (!string.IsNullOrEmpty(rd)) { try { bdate = System.Management.ManagementDateTimeConverter.ToDateTime(rd).ToString("yyyy-MM-dd"); } catch { } }
+        o["bios"] = new Dictionary<string, object> { { "version", (Str(bi["SMBIOSBIOSVersion"]) ?? "").Trim() }, { "maker", (Str(bi["Manufacturer"]) ?? "").Trim() }, { "date", bdate } };
+      }
+    } catch (Exception e) { Note("bios", e); }
+    try {
+      Dictionary<string, object> cs = null;
+      foreach (var root in new[] { RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64), RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32) }) {
+        using (root) using (var un = root.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall")) {
+          if (un == null) continue;
+          foreach (var sub in un.GetSubKeyNames()) {
+            using (var k = un.OpenSubKey(sub)) {
+              var dn = k == null ? null : Str(k.GetValue("DisplayName"));
+              if (string.IsNullOrEmpty(dn)) continue;
+              if (Regex.IsMatch(dn, @"AMD Chipset Software|Intel.*Chipset.*Software", RegexOptions.IgnoreCase)) {
+                var dv = (Str(k.GetValue("DisplayVersion")) ?? "").Trim();
+                var idate = Str(k.GetValue("InstallDate")) ?? "";
+                object cdate = Regex.IsMatch(idate, @"^\d{8}$") ? idate.Substring(0, 4) + "-" + idate.Substring(4, 2) + "-" + idate.Substring(6, 2) : null;
+                cs = new Dictionary<string, object> { { "name", dn.Trim() }, { "version", dv }, { "date", cdate } };
+                break;
+              }
+            }
+          }
+        }
+        if (cs != null) break;
+      }
+      o["chipset"] = cs;
+    } catch (Exception e) { Note("chipset", e); }
   }
 
   static void Devices(Dictionary<string, object> o) {
@@ -673,7 +709,7 @@ public static class PcCheck {
     lock (one) {   // one check at a time (the script was one process per check)
       denied = new List<object>(); errors = new List<object>();
       var o = new Dictionary<string, object> { { "volumes", new List<object>() }, { "disks", new List<object>() }, { "reliability", new List<object>() }, { "video", new List<object>() }, { "ram", new List<object>() },
-        { "board", null }, { "devices", new List<object>() }, { "events", null }, { "restart", null }, { "denied", denied }, { "errors", errors } };
+        { "board", null }, { "cpu", null }, { "bios", null }, { "chipset", null }, { "devices", new List<object>() }, { "events", null }, { "restart", null }, { "denied", denied }, { "errors", errors } };
       var tune = new Dictionary<string, object>();
       // each part writes its own keys; the parts run side by side
       var parts = new Action[] {

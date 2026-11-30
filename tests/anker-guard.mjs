@@ -1,5 +1,5 @@
-// Offline test (15 Nov 2026, work map job 7): helpers/anker-guard.js, the Anker camera mic kept muted unless a Google
-// Meet or Chat call uses it. Every outside call is a stand-in (the audio list, the mic-guard look at Chrome, the
+// Offline test (15 Nov 2026, work map job 7; 30 Nov 2026 Teams/Zoom/Edge and timing): helpers/anker-guard.js, the Anker
+// camera mic kept muted unless a call uses it. Every outside call is a stand-in (the audio list, the mic-guard look at Chrome, the
 // mute); a temp settings.json switches the guard. Nothing touches Windows' sound.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -45,7 +45,7 @@ try {
   await tick();
   check(mic.muted && sets.length === 1 && sets[0].id === 'm1', 'on: the Anker mic is muted (only it)');
   check(!other.muted, 'the headset mic is never touched');
-  check(logs.some((l) => /muted \(no Meet or Chat call\)/.test(l)), 'one Activity line for the mute');
+  check(logs.some((l) => /muted \(no call\)/.test(l)), 'one Activity line for the mute');
 
   look = { chromeMic: true, titles: ['Meeting notes - Google Docs', 'YouTube'] };
   await tick();
@@ -66,9 +66,54 @@ try {
   look = { chromeMic: true, titles: ['Chat - Google Chat'] };
   await tick();
   check(!mic.muted, 'a Google Chat call counts too');
+  look = { micApps: [], titles: [] };
+  await tick();
+  check(mic.muted, 'the Chat call ends: muted');
+  // (30 Nov 2026) Teams or Zoom count only while they use a mic, not for having a window open
+  look = { micApps: ['discord'], titles: ['Microsoft Teams'] };
+  await tick();
+  check(mic.muted && !guard.state().inCall, 'Teams open, Discord using a mic: still muted');
+  for (const app of ['msteams_8wekyb3d8bbwe', 'teams', 'zoom']) {
+    look = { micApps: [app], titles: [] };
+    await tick();
+    check(!mic.muted && guard.state().inCall, `${app} using a mic: unmuted`);
+    look = { micApps: [], titles: [] };
+    await tick();
+    check(mic.muted && !guard.state().inCall, `${app} stops using it: muted again`);
+  }
+  // Edge counts like Chrome
+  look = { micApps: ['msedge'], titles: ['Meet - abc-defg-hij and 1 more page - Personal - Microsoft Edge'] };
+  await tick();
+  check(!mic.muted, 'a Meet call in Edge: unmuted');
+  look = { micApps: [], titles: [] };
+  await tick();
+  check(mic.muted, 'the Edge call ends: muted');
+  // a browser using the mic for something else while Teams is only open: muted
+  look = { micApps: ['chrome'], titles: ['YouTube - Google Chrome'] };
+  await tick();
+  check(mic.muted, 'Chrome using a mic outside a call: muted');
+  look = { chromeMic: true, titles: ['Microsoft Teams - Google Chrome'] };
+  await tick();
+  check(!mic.muted, 'Teams in Chrome counts too');
   look = { chromeMic: false, titles: [] };
   await tick();
   check(mic.muted, 'and mutes again after it');
+
+  // when it looks next: Windows' events, so once a minute; every 3 s while a browser uses a mic outside a call; every
+  // 2 s on the C# helper (no events); every 5 s, settings file only, while the guard is off
+  const { _test } = guard;
+  _test.set({ watching: true, browserWaiting: false });
+  check(_test.nextWait() === 60000, `with events: once a minute (${_test.nextWait()})`);
+  _test.set({ browserWaiting: true });
+  check(_test.nextWait() === 3000, 'a browser using a mic before its call shows: every 3 s');
+  _test.set({ watching: false, browserWaiting: false });
+  check(_test.nextWait() === 2000, 'no events (C# helper): every 2 s');
+  setGuard(false); _test.set({ settingsFile: SETTINGS });
+  check(_test.nextWait() === 5000, 'guard off: every 5 s');
+  setGuard(true); _test.set({ settingsFile: SETTINGS });
+  look = { micApps: [], titles: [], watching: true };
+  await tick();
+  check(guard.state().watching === true, 'the helper says it passes Windows changes on');
 
   // guard switched off: a mute it set is taken back
   setGuard(false);
@@ -136,5 +181,5 @@ try {
   try { fs.rmSync(TMP, { recursive: true, force: true }); } catch {}
 }
 if (fails.length) { console.error('FAIL:', fails.join('; ')); process.exit(1); }
-console.log(`anker-guard (muted unless a Meet or Chat call, Mic check test, guard off, quit): all ${n} passed`);
+console.log(`anker-guard (muted unless a call uses a mic, Mic check test, guard off, quit): all ${n} passed`);
 process.exit(0);

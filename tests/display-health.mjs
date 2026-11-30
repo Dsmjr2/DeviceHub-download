@@ -157,6 +157,38 @@ check(amd.level === 'ok' && amd.line.includes('is up to date') && amd.link.url.i
 check(pc.graphicsDriver({ video: [{ name: 'Microsoft Basic Display Adapter', maker: '(Standard display types)', version: '10.0', date: '2006-06-21' }] }, NOW)[0].level === 'warn', 'no real driver: warn');
 check([].concat(pc.graphicsDriver({ video: [{ name: 'Parsec Virtual Display Adapter', version: '1', date: '2020-01-01' }] }, NOW))[0].level === 'info', 'virtual adapters are not judged');
 
+const amdCpuOk = pc.cpuUpdates({ cpu: { name: 'AMD Ryzen 7 7800X3D', maker: 'AuthenticAMD' }, chipset: { name: 'AMD Chipset Software', version: '6.10.17.152', date: '2026-06-01' }, bios: { version: 'F32', date: '2026-05-15' }, board: { maker: 'Gigabyte Technology Co., Ltd.' } }, NOW);
+check(amdCpuOk.length === 2 && amdCpuOk[0].level === 'ok' && amdCpuOk[0].id === 'cpu-driver' && amdCpuOk[0].link.url.includes('amd.com') && amdCpuOk[1].level === 'ok' && amdCpuOk[1].id === 'bios' && amdCpuOk[1].link.url.includes('gigabyte.com'), `fresh CPU and BIOS are separate ok rows (${amdCpuOk.map((x) => x.line).join(' | ')})`);
+const oldBios = pc.cpuUpdates({ cpu: { name: 'AMD Ryzen 7 7800X3D', maker: 'AuthenticAMD' }, bios: { version: 'F20', date: '2025-01-01' }, board: { maker: 'ASUS' } }, NOW);
+check(oldBios[1].level === 'warn' && /over a year old/.test(oldBios[1].line) && oldBios[1].link.url.includes('asus.com'), `BIOS > 1 year old warns (${oldBios[1].line})`);
+const oldChipset = pc.cpuUpdates({ cpu: { name: 'Intel(R) Core(TM) i7-14700K', maker: 'GenuineIntel' }, chipset: { name: 'Intel Chipset Device Software', version: '10.1.19', date: '2025-01-01' }, bios: { version: '1.80', date: '2026-08-01' } }, NOW);
+check(oldChipset[0].level === 'warn' && /chipset driver is over a year old/.test(oldChipset[0].line) && oldChipset[0].link.url.includes('intel.com'), `chipset > 1 year old warns with Intel link (${oldChipset[0].line})`);
+const amdNoDate = pc.cpuUpdates({ cpu: { name: 'AMD Ryzen 7 5800X3D', maker: 'AuthenticAMD' }, chipset: { name: 'AMD Chipset Software', version: '5.02.19.2221', date: null }, bios: { version: 'F67a', date: '2026-04-13' } }, NOW);
+check(amdNoDate[0].level === 'warn' && /Feb 19, 2023/.test(amdNoDate[0].line) && /chipset driver is over a year old/.test(amdNoDate[0].line), `AMD chipset version date decoded when InstallDate is missing (${amdNoDate[0].line})`);
+const cpuWithApps = pc.cpuUpdates({
+  cpu: { name: 'AMD Ryzen 7 5800X3D', maker: 'AuthenticAMD' },
+  bios: { version: 'F67a', date: '2026-04-13' },
+  board: { maker: 'Gigabyte Technology Co., Ltd.' },
+  driverApps: { amd: `${PF}${win('/AMD/CNext/CNext/RadeonSoftware.exe')}`, gigabyte: `${PF}${win('/GIGABYTE/Control Center/GCC.exe')}` },
+}, NOW);
+check(cpuWithApps[0].link.app === 'amd' && cpuWithApps[0].link.text === 'Open AMD Software' && cpuWithApps[1].link.app === 'gigabyte' && cpuWithApps[1].link.text === 'Open GIGABYTE Control Center', 'CPU & BIOS show Open <app> buttons when installed');
+check(pc.cpuUpdates({}, NOW)[0].level === 'info', 'missing CPU/BIOS returns info');
+const { openUrl } = require('../helpers/pc-check.js');
+const openedUrls = [];
+openUrl('https://www.amd.com/en/support/download/drivers.html', {
+  start: (c, a) => openedUrls.push([c, a]),
+  chrome: () => ({ name: 'Chrome', exe: 'C:\\chrome.exe', userData: 'C:\\ud' }),
+  read: () => JSON.stringify({ profile: { last_used: 'Profile 2', last_active_profiles: ['Profile 1'] } }),
+});
+openUrl('https://www.gigabyte.com/Support', {
+  start: (c, a) => openedUrls.push([c, a]),
+  chrome: () => null,
+});
+check(openedUrls.length === 2 && openedUrls[0][0] === 'C:\\chrome.exe' && openedUrls[0][1][0] === '--profile-directory=Profile 1', 'openUrl targets open Chrome profile when last_used is closed');
+check(openedUrls[1][0] === 'explorer.exe', 'openUrl falls back to explorer.exe when no Chrome profile is active');
+let badUrlErr = null; try { openUrl('https://evil.example/', { start: () => {} }); } catch (e) { badUrlErr = e; }
+check(badUrlErr && /unknown support link/.test(badUrlErr.message), 'openUrl refuses arbitrary URLs');
+
 const ram = (configured, part, speed = configured) => ({ ram: [{ part, speed, configured }, { part, speed, configured }], board: { maker: 'Gigabyte Technology Co., Ltd.', model: 'B450 AORUS PRO WIFI-CF' } });
 const slow = pc.ramSpeed(ram(2133, 'F4-3200C16-8GVKB'));
 check(slow.level === 'warn' && slow.line === '2133 of 3200 MT/s. Turn on XMP/EXPO in the BIOS.' && slow.link.url === 'https://www.gigabyte.com/Support' && slow.link.text === 'Gigabyte support', `RAM at base speed warns, with the board maker's page (${slow.line} ${JSON.stringify(slow.link)})`);
@@ -192,7 +224,7 @@ check(pc.restartPending({ restart: { cbs: false, wu: false } }).level === 'ok', 
 const all = pc.runChecks({ volumes: [] }, NOW, [pc.diskSpace, function broken() { throw new Error('boom'); }]);
 check(all.length === 2 && all[1].level === 'info' && /could not run: boom/.test(all[1].line), 'a check that fails is one plain line, not a crash');
 check(JSON.stringify(pc.summary([{ level: 'warn' }, { level: 'ok' }, { level: 'ok' }])) === '{"warn":1,"info":0,"ok":2}', 'summary counts');
-check(require('../helpers/pc-check.js').CHECKS.length === 19, 'nineteen checks in the list');
+check(require('../helpers/pc-check.js').CHECKS.length === 20, 'twenty checks in the list');
 
 // ---------- temperatures ----------
 const t1 = sensors.decide({ nvidia: { available: true, gpus: [{ name: 'NVIDIA GeForce RTX 4070', tempC: 34.4, fanPct: 0 }] }, kmt: [{ name: 'NVIDIA GeForce RTX 4070', tempC: 33.9 }], zones: [{ name: '\\_TZ.UAD0', tenthsK: 2900 }], pawnio: true });

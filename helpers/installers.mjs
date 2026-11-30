@@ -85,7 +85,7 @@ export const TOOLS = [
     // replay buffer, which DeviceHub will start with a game and close after it. The SHA-256 is the one GitHub lists for
     // this file on OBS's own release page (github.com/obsproject/obs-studio/releases/tag/33.0.1).
     id: 'obs', name: 'OBS Studio', version: '33.0.1',
-    adds: 'Instant replay: save the last moments of a game.',
+    adds: 'Instant replay: record game moments while you play.',
     page: 'https://obsproject.com/',
     url: 'https://github.com/obsproject/obs-studio/releases/download/33.0.1/OBS-Studio-33.0.1-Windows-x64-Installer.exe',
     file: 'OBS-Studio-33.0.1-Windows-x64-Installer.exe', approxBytes: 186662440,

@@ -3,7 +3,7 @@
 # Prints one JSON object.
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
-$out = [ordered]@{ volumes = @(); disks = @(); reliability = @(); video = @(); ram = @(); board = $null; devices = @(); events = $null; restart = $null; denied = @(); errors = @() }
+$out = [ordered]@{ volumes = @(); disks = @(); reliability = @(); video = @(); ram = @(); board = $null; cpu = $null; bios = $null; chipset = $null; devices = @(); events = $null; restart = $null; denied = @(); errors = @() }
 function Note($part, $e) {
   $m = $e.Exception.Message
   # by its kind or code too (0x80070005 access denied, 0x80041003 WMI access denied): the words are translated (1 Nov 2026)
@@ -20,6 +20,16 @@ try {
 try { $out.video = @(Get-CimInstance Win32_VideoController | ForEach-Object { [ordered]@{ name = $_.Name; maker = $_.AdapterCompatibility; version = $_.DriverVersion; date = $(if ($_.DriverDate) { $_.DriverDate.ToString('yyyy-MM-dd') } else { $null }); pnp = $_.PNPDeviceID } }) } catch { Note 'video' $_ }
 try { $out.ram = @(Get-CimInstance Win32_PhysicalMemory | ForEach-Object { [ordered]@{ slot = $_.DeviceLocator; maker = $_.Manufacturer; part = ([string]$_.PartNumber).Trim(); bank = [string]$_.BankLabel; speed = $_.Speed; configured = $_.ConfiguredClockSpeed; gb = [math]::Round($_.Capacity / 1GB) ; type = $_.SMBIOSMemoryType } }) } catch { Note 'ram' $_ }
 try { $b = Get-CimInstance Win32_BaseBoard | Select-Object -First 1; $out.board = [ordered]@{ maker = $b.Manufacturer; model = $b.Product } } catch { Note 'board' $_ }
+try { $p = Get-CimInstance Win32_Processor | Select-Object -First 1; if ($p) { $out.cpu = [ordered]@{ name = ([string]$p.Name).Trim(); maker = ([string]$p.Manufacturer).Trim() } } } catch { Note 'cpu' $_ }
+try { $bi = Get-CimInstance Win32_BIOS | Select-Object -First 1; if ($bi) { $out.bios = [ordered]@{ version = ([string]$bi.SMBIOSBIOSVersion).Trim(); maker = ([string]$bi.Manufacturer).Trim(); date = $(if ($bi.ReleaseDate) { $bi.ReleaseDate.ToString('yyyy-MM-dd') } else { $null }) } } } catch { Note 'bios' $_ }
+try {
+  $cs = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
+    Where-Object { $_.DisplayName -match 'AMD Chipset Software|Intel.*Chipset.*Software' } | Select-Object -First 1
+  if ($cs) {
+    $d = if ($cs.InstallDate -match '^(\d{4})(\d{2})(\d{2})$') { "$($Matches[1])-$($Matches[2])-$($Matches[3])" } else { $null }
+    $out.chipset = [ordered]@{ name = ([string]$cs.DisplayName).Trim(); version = ([string]$cs.DisplayVersion).Trim(); date = $d }
+  }
+} catch { Note 'chipset' $_ }
 try {
   # present devices only (ghosts of unplugged devices are not listed), with a problem code or an Error status
   $out.devices = @(Get-PnpDevice -PresentOnly | Where-Object { ($_.Problem -and [int]$_.Problem -ne 0) -or $_.Status -eq 'Error' } | ForEach-Object { [ordered]@{ name = $_.FriendlyName; cls = $_.Class; status = [string]$_.Status; problem = [int]$_.Problem; id = $_.InstanceId } })
@@ -44,12 +54,15 @@ try {
 } catch { Note 'restart' $_ }
 # the graphics maker's own app (NVIDIA App, AMD Software): its Start menu shortcut, else its usual folder; only an exe
 # under Program Files with the expected name counts (helpers/pc-check.js checks it again before starting it)
-$apps = [ordered]@{ nvidia = $null; amd = $null }
+$apps = [ordered]@{ nvidia = $null; amd = $null; intel = $null; gigabyte = $null }
 try {
   $pf = $env:ProgramFiles
+  $pf86 = ${env:ProgramFiles(x86)}
   $want = @(
     @('nvidia', 'NVIDIA App*.lnk', 'NVIDIA App.exe', (Join-Path $pf 'NVIDIA Corporation\NVIDIA App\CEF\NVIDIA App.exe')),
-    @('amd', 'AMD Software*.lnk', 'RadeonSoftware.exe', (Join-Path $pf 'AMD\CNext\CNext\RadeonSoftware.exe'))
+    @('amd', 'AMD Software*.lnk', 'RadeonSoftware.exe', (Join-Path $pf 'AMD\CNext\CNext\RadeonSoftware.exe')),
+    @('intel', 'Intel*Driver*Support*.lnk', 'DSATray.exe', $(if ($pf86) { Join-Path $pf86 'Intel\Driver and Support Assistant\DSATray.exe' } else { Join-Path $pf 'Intel\Driver and Support Assistant\DSATray.exe' })),
+    @('gigabyte', 'GIGABYTE Control Center*.lnk', 'GCC.exe', (Join-Path $pf 'GIGABYTE\Control Center\GCC.exe'))
   )
   $menus = @((Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs'), (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'))
   $shell = $null

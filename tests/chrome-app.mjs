@@ -65,7 +65,7 @@ check(/if \(\$now -like 'DeviceHub\*' -or \$now -like '\*\._crx_\*'\) \{ \$id = 
 
 // the page: the Install row, the routes, the ?install visit
 const set = read('public/pages/settings.js');
-check(set.includes("opts?.lightWindow !== false && chromeApp?.browser && !chromeApp.installed && !chromeApp.isolated ? row(`Install as ${chromeApp.browser} app`"), 'Settings shows Install only with the low-memory window on and the app not installed');
+check(set.includes("chromeApp?.browser && !chromeApp.installed && !chromeApp.isolated ? row(`Install as ${chromeApp.browser} app`"), 'Settings shows Install when the app is not installed');
 const srv = read('server.js');
 check(srv.includes("if (url.pathname === '/api/chrome-app/install' && req.method === 'POST') return send(res, 200, require('./helpers/chrome-app').openInstall(PORT));"), 'POST /api/chrome-app/install opens the install page');
 check(srv.includes("'/api/chrome-app/install': { ok: false, isolated: true }"), 'an isolated test copy never opens a browser');

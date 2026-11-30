@@ -15,8 +15,9 @@ const { deps, parseQuery } = wq._test;
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dh-windows-quick-'));
 deps.backups = path.join(root, 'backups');
 deps.now = () => new Date('2026-11-26T12:00:00Z');
-let announced = 0;
+let announced = 0, focused = 0;
 deps.announce = async () => { announced++; };
+deps.focus = async () => { focused++; };
 
 // a pretend registry: key -> { name: dword }
 const P = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize';
@@ -127,7 +128,7 @@ check((await wq.open('volume-mixer')).ok && started[0][0] === 'explorer.exe' && 
 started = [];
 check((await wq.open('device-manager')).ok && started[0].join(' ') === 'control.exe hdwwiz.cpl', 'Device Manager: its control panel (Windows prompts when needed)');
 started = [];
-check((await wq.open('task-manager')).ok && started[0].join(' ') === 'cmd.exe /d /c start "" taskmgr.exe', 'Task Manager: through start, so an admin account gets Windows\' prompt instead of nothing');
+check((await wq.open('device-manager')).ok && started[0].join(' ') === 'control.exe hdwwiz.cpl' && focused > 0, 'Device Manager: opened through control.exe and brought to front');
 deps.start = async () => { throw new Error('The requested operation requires elevation.'); };
 err = null; try { await wq.open('sound'); } catch (e) { err = e.message; }
 check(/Windows did not open Sound \(The requested operation requires elevation/.test(err || ''), `a program Windows would not start: said, not ok (${err})`);
