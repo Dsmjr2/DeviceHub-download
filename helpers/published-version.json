@@ -1,7 +1,7 @@
 {
-  "version": "1.77",
-  "commit": "62366c7e33c1afd9c26419af6d4d5c2334696dc0",
+  "version": "1.78",
+  "commit": "8192b1a948b86c74cd6f62daac6841c7a803e19d",
   "notes": [
-    "Window: no title text in the title bar; Windows still sees DeviceHub"
+    "Window: share the person's browser only when DeviceHub is installed…"
   ]
 }

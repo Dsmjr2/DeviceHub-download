@@ -291,6 +291,9 @@ Function BrowserRunning()
   Next
   Err.Clear
 End Function
+' (30 Nov 2026, Shawn: "still grey") and only when DeviceHub is installed as an app in that browser: a plain app
+' window there takes the browser theme's title bar (his Chrome theme's teal); the installed app takes DeviceHub's.
+' Otherwise DeviceHub's own window, whose title bar has the backdrop's colour (themeArg below). Checked after AppProfile.
 If light Then light = BrowserRunning()
 Opening
 ' DeviceHub installed as a Chrome (or Edge) app in the person's own browser (18 Nov 2026, Shawn: "can we not make the
@@ -302,6 +305,10 @@ appId = "gbcckkpijkfkcllfaiefimkinkmpohlk"
 Function AppProfile()
   Dim txt, p, q, last, f
   AppProfile = ""
+  If launchLog <> "" Then
+    AppProfile = penv("DEVICEHUB_TEST_APP_PROFILE")   ' the test says where the app is installed
+    Exit Function
+  End If
   If port <> "5577" Then Exit Function   ' the app is DeviceHub at localhost:5577 (a test copy on another port is not it)
   On Error Resume Next
   txt = fs.OpenTextFile(userData & "\Local State", 1).ReadAll
@@ -324,6 +331,7 @@ Function AppProfile()
   Next
   Err.Clear
 End Function
+If light Then light = (AppProfile() <> "")
 If light Then
   appProf = AppProfile()
   If appProf <> "" Then

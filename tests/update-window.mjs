@@ -96,7 +96,7 @@ if (process.platform === 'win32' && fs.existsSync(path.join(process.env.WINDIR |
     await new Promise((r) => server.listen(0, '127.0.0.1', r));
     const port = server.address().port;
     const log = path.join(dir, `${name}.log`);
-    const env = { ...process.env, DEVICEHUB_PORT: String(port), DEVICEHUB_LAUNCH_LOG: log, DEVICEHUB_WINDOW_WAIT: String(wait), DEVICEHUB_BROWSER_RUNNING: '1', ...extraEnv };
+    const env = { ...process.env, DEVICEHUB_PORT: String(port), DEVICEHUB_LAUNCH_LOG: log, DEVICEHUB_WINDOW_WAIT: String(wait), DEVICEHUB_BROWSER_RUNNING: '1', DEVICEHUB_TEST_APP_PROFILE: 'Default', ...extraEnv };
     const p = spawn('cscript.exe', ['//nologo', '//T:60', path.join(dir, 'DeviceHub.vbs'), ...args], { env, windowsHide: true, stdio: 'pipe' });
     let err = ''; p.stderr.on('data', (d) => { err += d; }); p.stdout.on('data', (d) => { err += d; });
     const code = await new Promise((r) => p.on('close', r));
@@ -148,6 +148,11 @@ if (process.platform === 'win32' && fs.existsSync(path.join(process.env.WINDIR |
   // (30 Nov 2026) the browser not running yet: DeviceHub's own small window instead of starting the whole browser for it
   const f2 = await scenario('light-no-browser', { settings: null, extraEnv: { DEVICEHUB_BROWSER_RUNNING: '0' } });
   check(f2.windows === 1 && f2.own === 1, `low-memory window, browser not running: DeviceHub's own window (${f2.lines})`);
+  // (30 Nov 2026, Shawn: "still grey") the browser running but DeviceHub not installed there as an app: its plain app
+  // window would take the browser theme's title bar, so DeviceHub's own window opens instead
+  const f3 = await scenario('light-no-app', { settings: null, extraEnv: { DEVICEHUB_TEST_APP_PROFILE: '' } });
+  check(f3.windows === 1 && f3.own === 1, `browser running, DeviceHub not installed there: DeviceHub's own window (${f3.lines})`);
+  check(f.lines.some((l) => /--profile-directory="Default" --app-id=/.test(l)), `installed there: the installed app opens in the person's browser (${f.lines})`);
   const vbsLight = vbs.slice(vbs.indexOf('Function BrowserRunning()'));
   check(/--type=/.test(vbsLight) && /--user-data-dir/.test(vbsLight) && /If light Then light = BrowserRunning\(\)/.test(vbsLight), "only the browser's main process in the person's own profile counts as running");
   // 7. no Chrome: Edge, and the low-memory window opens there too (the person's own Edge)
