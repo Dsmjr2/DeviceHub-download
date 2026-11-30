@@ -389,7 +389,11 @@ function render(fresh) {
   swap();
   paintRail();
   // a window being closed keeps its one-time title until it is gone (core/idle-close.js, helpers/close-app-window.ps1)
-  if (!document.title.startsWith('DeviceHub closing ')) document.title = page.id === 'overview' ? 'DeviceHub' : `${page.title} · DeviceHub`;
+  // (30 Nov 2026, Shawn: "remove the top left title, the app already has the large name") one zero-width space: Chrome
+  // draws no text in the title bar; the helper's BRAND names the window "DeviceHub" for Windows (winbrand.rs BLANK).
+  // Only in DeviceHub's app window: a normal browser tab (the install page, a test) keeps a readable title.
+  const appWindow = window.matchMedia?.('(display-mode: standalone)').matches || window.toolbar?.visible === false;
+  if (!document.title.startsWith('DeviceHub closing ')) document.title = appWindow ? '​' : page.id === 'overview' ? 'DeviceHub' : `${page.title} · DeviceHub`;
 }
 
 // A slider being dragged is never redrawn under the pointer (21 Oct 2026: a reading arriving mid-drag rebuilt the

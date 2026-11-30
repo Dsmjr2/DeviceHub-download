@@ -12,6 +12,7 @@ static class WinBrand {
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr p);
   delegate bool EnumProc(IntPtr h, IntPtr p);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool SetWindowText(IntPtr h, string t);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint cmd);
@@ -57,7 +58,9 @@ static class WinBrand {
   // address (18 Nov 2026, e.g. "localhost:5577"): a window still loading shows its address as its title (an app window's
   // title is the page's own, so only DeviceHub's window is titled that); taken too, so it is labelled before it loads.
   public static bool Ours(string title, string address) {
-    if (title == "DeviceHub" || title.EndsWith(" · DeviceHub")) return true;
+    // (30 Nov 2026) the page's title is one zero-width space (no text in Chrome's title bar); Brand names the window
+    // "DeviceHub" for Windows (Alt+Tab, the taskbar), as the Rust helper does (helpers/native-rs/src/winbrand.rs BLANK)
+    if (title == "DeviceHub" || title == "​" || title.EndsWith(" · DeviceHub")) return true;
     if (string.IsNullOrEmpty(address)) return false;
     var port = address.Substring(address.LastIndexOf(':') + 1);
     foreach (var host in new[] { "localhost:" + port, "127.0.0.1:" + port })
@@ -72,7 +75,7 @@ static class WinBrand {
       if (!cls.ToString().StartsWith("Chrome_WidgetWin")) return true;
       var t = new StringBuilder(256); GetWindowText(h, t, 256);
       var title = t.ToString();
-      if (Ours(title, address)) found.Add(h);
+      if (Ours(title, address)) { if (title == "​") SetWindowText(h, "DeviceHub"); found.Add(h); }
       return true;
     }, IntPtr.Zero);
     int n = 0;

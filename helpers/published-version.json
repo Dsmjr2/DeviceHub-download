@@ -1,7 +1,7 @@
 {
-  "version": "1.76",
-  "commit": "3c69aeb20f1720cdb8edcd1ef4a96981fe01014f",
+  "version": "1.77",
+  "commit": "62366c7e33c1afd9c26419af6d4d5c2334696dc0",
   "notes": [
-    "Own window: title bar in the backdrop's color"
+    "Window: no title text in the title bar; Windows still sees DeviceHub"
   ]
 }

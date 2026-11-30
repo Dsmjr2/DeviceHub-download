@@ -73,6 +73,7 @@ extern "system" {
     fn GetWindow(hwnd: isize, u_cmd: u32) -> isize;
     fn GetClassNameW(hwnd: isize, lp_class_name: *mut u16, n_max_count: i32) -> i32;
     fn GetWindowTextW(hwnd: isize, lp_string: *mut u16, n_max_count: i32) -> i32;
+    fn SetWindowTextW(hwnd: isize, lp_string: *const u16) -> i32;
     fn SendMessageW(hwnd: isize, msg: u32, w_param: usize, l_param: isize) -> isize;
     fn LoadImageW(
         h_inst: isize,
@@ -130,8 +131,12 @@ unsafe extern "system" fn enum_cb(hwnd: isize, lparam: isize) -> i32 {
 
 // (18 Nov 2026) a window still loading shows its address as its title ("localhost:5577/"): an app window's title is
 // its page's own, so only DeviceHub's window is titled that; taken too, so it is labelled before its page loads
+// (30 Nov 2026, Shawn: "remove the top left title, the app already has the large name") the page's title is one
+// zero-width space, so Chrome draws no text in its title bar; BRAND then names the window "DeviceHub" for Windows
+// (Alt+Tab, the taskbar, DeviceHub's own window finding). Chrome draws from its own copy, so the bar stays blank.
+pub const BLANK: &str = "\u{200B}";
 pub fn ours(title: &str, address: &str) -> bool {
-    if title == "DeviceHub" || title.ends_with(" \u{00B7} DeviceHub") {
+    if title == "DeviceHub" || title == BLANK || title.ends_with(" \u{00B7} DeviceHub") {
         return true;
     }
     let Some(port) = address
@@ -188,7 +193,16 @@ pub fn brand(ico: &str, relaunch: &str, address: &str) -> String {
     let found: Vec<isize> = all
         .into_iter()
         .filter(|(_, t)| ours(t, address))
-        .map(|(h, _)| h)
+        .map(|(h, t)| {
+            if t == BLANK {
+                let name: Vec<u16> = "DeviceHub\0".encode_utf16().collect();
+                // SAFETY: a visible top-level window just listed; a null-terminated UTF-16 string.
+                unsafe {
+                    SetWindowTextW(h, name.as_ptr());
+                }
+            }
+            h
+        })
         .collect();
 
     let mut guard = STATE.lock().unwrap_or_else(PoisonError::into_inner);
@@ -315,6 +329,7 @@ mod tests {
     #[test]
     fn takes_devicehub_and_its_loading_address_only() {
         assert!(ours("DeviceHub", ""));
+        assert!(ours("\u{200B}", ""), "the blank title the page sets");
         assert!(ours("Mouse \u{00B7} DeviceHub", ""));
         assert!(ours("localhost:5577/", "localhost:5577"));
         assert!(ours("127.0.0.1:5577", "localhost:5577"));
