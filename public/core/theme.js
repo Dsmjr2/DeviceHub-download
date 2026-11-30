@@ -136,6 +136,9 @@ export const currentTheme = () => ({ ...theme });
 // theme-titlebar.mjs checks every backdrop has one). A DeviceHub installed as a Chrome app shows it in its title bar.
 export const TITLEBAR = { graphite: '#0c0c0f', black: '#010101', espresso: '#211710', 'old-school': '#1f1912', verde: '#1c260a', milk: '#ecf2f5',
   'coral-reef': '#135463', cyberpunk: '#121425', sakura: '#2e1c2c', terminal: '#060d06', 'koi-pond': '#296b64' };
+// the title bar colour for a saved backdrop name (an old name maps to its new one; unknown: Graphite's). DeviceHub's own
+// window takes it as its Chrome profile's theme (server.js /api/window-color, DeviceHub.vbs), 30 Nov 2026
+export const titlebarFor = (bg) => TITLEBAR[OLD_BGS[bg] || bg] || TITLEBAR.graphite;
 // While a theme or look changes, no transitions (18 Nov 2026, measured headless: one backdrop click restyled the page
 // up to 147 times in half a second, every button's and card's colour transition running at once over ~4,000 elements);
 // the switch is one repaint, then transitions come back two frames later (style.css html.theme-switch)

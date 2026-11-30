@@ -1,7 +1,7 @@
 {
-  "version": "1.75",
-  "commit": "4c7d7e8153959c2701945a30f8bc77eb0f874dc8",
+  "version": "1.76",
+  "commit": "3c69aeb20f1720cdb8edcd1ef4a96981fe01014f",
   "notes": [
-    "Window: join Chrome only when it is already running, else…"
+    "Own window: title bar in the backdrop's color"
   ]
 }
