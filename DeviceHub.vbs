@@ -348,6 +348,10 @@ End If
 ' the next tab; this window has one page, so it saved about 12 MB and a process. Nothing else tried saved memory
 ' without a cost: site isolation off saved nothing more (and links open in this profile), low-end mode trades
 ' picture quality, the rest (sync, pings, crash, V8, GPU memory caps, one renderer) measured within the noise.
+' Drawn by the CPU, --disable-gpu (3 Dec 2026, Shawn: "mainly less memory"; measured headless at 2560x1440 on the RTX
+' 4070): Chrome's graphics process held 140-270 MB at rest and 544-603 MB while switching pages and scrolling, with
+' ~5x the CPU; drawn by the CPU it stays at ~33 MB, the page process ~40 MB more, and the CPU time is lower. The page
+' uses no WebGL, so nothing it draws needs the graphics card. The blur effects made no measurable difference either way.
 profile = dir & "\window-profile"
 ' Its title bar in the backdrop's colour (30 Nov 2026, Shawn: "fix the title bar colour on the own window"): a plain app
 ' window takes the profile's Chrome theme (grey), so this profile gets a theme made from that one colour, from the
@@ -372,8 +376,8 @@ Function WindowColor()
 End Function
 themeArg = WindowColor()
 If fs.FolderExists(profile & "\Default\Web Applications\Manifest Resources\" & appId) Then
-  Launch """" & chrome & """" & " --user-data-dir=""" & profile & """ --no-first-run --no-default-browser-check --hide-crash-restore-bubble --disable-extensions --disable-component-update --disk-cache-size=8388608 --disable-features=OptimizationGuideModelDownloading,OptimizationHints,OptimizationTargetPrediction,SpareRendererForSitePerProcess --start-maximized" & themeArg & " --app-id=" & appId, 1
+  Launch """" & chrome & """" & " --user-data-dir=""" & profile & """ --no-first-run --no-default-browser-check --hide-crash-restore-bubble --disable-extensions --disable-component-update --disk-cache-size=8388608 --disable-gpu --disable-features=OptimizationGuideModelDownloading,OptimizationHints,OptimizationTargetPrediction,SpareRendererForSitePerProcess --start-maximized" & themeArg & " --app-id=" & appId, 1
 Else
-  Launch """" & chrome & """" & " --user-data-dir=""" & profile & """ --no-first-run --no-default-browser-check --hide-crash-restore-bubble --disable-extensions --disable-component-update --disk-cache-size=8388608 --disable-features=OptimizationGuideModelDownloading,OptimizationHints,OptimizationTargetPrediction,SpareRendererForSitePerProcess --app=http://localhost:" & port & "/ --start-maximized" & themeArg, 1
+  Launch """" & chrome & """" & " --user-data-dir=""" & profile & """ --no-first-run --no-default-browser-check --hide-crash-restore-bubble --disable-extensions --disable-component-update --disk-cache-size=8388608 --disable-gpu --disable-features=OptimizationGuideModelDownloading,OptimizationHints,OptimizationTargetPrediction,SpareRendererForSitePerProcess --app=http://localhost:" & port & "/ --start-maximized" & themeArg, 1
 End If
 TaskbarId

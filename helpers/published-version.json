@@ -1,7 +1,7 @@
 {
-  "version": "1.78",
-  "commit": "8192b1a948b86c74cd6f62daac6841c7a803e19d",
+  "version": "1.79",
+  "commit": "54fd771a71903ef12e8c265b1a8f6f7c6b3290ad",
   "notes": [
-    "Window: share the person's browser only when DeviceHub is installed…"
+    "Window drawn by the CPU: far less memory"
   ]
 }

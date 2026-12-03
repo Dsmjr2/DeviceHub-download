@@ -33,7 +33,7 @@ check((vbs.match(/sh\.Run /g) || []).length === 1 && !/sh\.AppActivate\("DeviceH
     const kind = /--app-id=/.test(l) ? '--app-id' : '--app';
     const feats = ((/--disable-features=(\S+)/.exec(l) || [])[1] || '').split(',');
     for (const f of ['OptimizationGuideModelDownloading', 'OptimizationHints', 'OptimizationTargetPrediction', 'SpareRendererForSitePerProcess']) check(feats.includes(f), `${kind} launch line disables ${f}`);
-    for (const f of ['--disable-extensions', '--disable-component-update', '--disk-cache-size=8388608']) check(l.includes(f), `${kind} launch line has ${f}`);
+    for (const f of ['--disable-extensions', '--disable-component-update', '--disk-cache-size=8388608', '--disable-gpu']) check(l.includes(f), `${kind} launch line has ${f}`);
     check((l.match(/--disable-features=/g) || []).length === 1, `${kind} launch line has one --disable-features (Chrome reads only the last)`);
     check(!/site-per-process|--disable-site-isolation|--in-process-gpu|--single-process|--enable-low-end-device-mode/.test(l), `${kind} launch line keeps site isolation, the GPU process and full picture quality`);
   }
