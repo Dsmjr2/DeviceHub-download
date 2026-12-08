@@ -287,6 +287,14 @@ export function splitResults(results) {
   // keep stable original order so items never jump around on Check again
   return { shown, fine: results.filter((r) => r.id !== 'network-jitter' && !shown.includes(r)) };
 }
+// Why the check has no ping (helpers/pc-reads.cs Latency(), the Rust helper, pc-check.ps1 set latency.missing):
+// only a check that never read the network at all says to press Check again.
+export function pingMissing(lat) {
+  if (lat?.missing === 'no-route') return 'No network route';
+  if (lat?.missing === 'router-silent') return 'Router did not answer ping';
+  return 'Ping not read yet — press Check again';
+}
+
 export function pcCheckCard(rerender) {
   redrawCheck = rerender;
   const opened = Date.now() - lastDrawn > 10000; lastDrawn = Date.now();
@@ -332,7 +340,7 @@ export function pcCheckCard(rerender) {
     : h('div', { class: 'pcc-net-strip' },
       h('div', { class: 'pcc-net-row' },
         h('span', { class: 'pcc-net-tag' }, 'Connection'),
-        h('span', { class: 'muted' }, 'Ping not read yet — press Check again'),
+        h('span', { class: 'muted' }, pingMissing(lat)),
         check?.wifi?.band && !/invalid/i.test(check.wifi.band) ? h('span', { class: 'pcc-net-wifi faint' }, `Wi-Fi · ${check.wifi.band}`) : null));
 
   // Fixed columns: Graphics driver + CPU + BIOS on the left; Free space + any other alerts on the right

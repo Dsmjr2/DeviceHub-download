@@ -79,6 +79,17 @@ check(pc.ethernet({ tune: { wired: [{ name: 'Realtek', bps: 1e9 }] } }) === null
 check(pc.networkLatency({ tune: { latency: { gwMs: 2.1, gwJitter: 1, inMs: 12, inJitter: 2 } } }) === null, 'clean latency and jitter: no warning');
 check(pc.networkLatency({ tune: { latency: { gwMs: 40, gwJitter: 80, inMs: 15, inJitter: 3 } } })?.level === 'warn', 'router jitter spike: warn');
 check(pc.networkLatency({ tune: { latency: { gwMs: 2, gwJitter: 1, inMs: 120, inJitter: 45 } } })?.level === 'info', 'clean router but high internet ping: info');
+// no ping (7 Dec 2026): each latency read retries the router at 1 s, then says why, and the card says it plainly
+check(pc.networkLatency({ tune: { latency: { missing: 'router-silent', gw: '192.168.1.1' } } }) === null, 'router did not answer: no ping warning');
+check(pc.networkLatency({ tune: { latency: { missing: 'no-route' } } }) === null, 'no route: no ping warning');
+{ const fs = require('node:fs'), path = require('node:path'), root = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '..');
+  const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+  for (const f of ['helpers/pc-reads.cs', 'helpers/pc-check.ps1', 'helpers/native-rs/src/pc_reads.rs']) {
+    const t = read(f);
+    check(t.includes("router-silent") && t.includes("no-route") && t.includes('1000'), `${f}: router retried at 1 s and the reason kept`);
+  }
+  const ui = read('public/ui/pc-health.js');
+  check(ui.includes("'Router did not answer ping'") && ui.includes("'No network route'") && /pingMissing\(lat\)/.test(ui), 'PC check card names why there is no ping'); }
 
 // refresh rate from the display read
 check(pc.refreshRate({ screens: [{ name: 'LG', flag: { text: 'Running at 60 Hz; this screen does 144 Hz.' } }, { name: 'B', flag: null }] })?.length === 1, 'a screen below its rate: one line with the Monitors page');

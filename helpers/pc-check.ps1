@@ -145,15 +145,21 @@ try {
 } catch {}
 # network latency and ping jitter: local router hop and internet
 try {
-  $gw = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Sort-Object RouteMetric | Select-Object -First 1).NextHop
+  # 0.0.0.0 is an on-link route (a VPN or a virtual adapter): nothing there answers a ping
+  $gw = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Where-Object { $_.NextHop -and $_.NextHop -ne '0.0.0.0' } | Sort-Object RouteMetric | Select-Object -First 1).NextHop
+  if (-not $gw) { $tune.latency = [ordered]@{ missing = 'no-route' } }
   if ($gw) {
     $p = New-Object System.Net.NetworkInformation.Ping
     $gwTimes = @()
-    for ($i = 0; $i -lt 3; $i++) {
-      try {
-        $r = $p.Send($gw, 200)
-        if ($r.Status -eq [System.Net.NetworkInformation.IPStatus]::Success) { $gwTimes += $r.RoundtripTime }
-      } catch {}
+    # the fast pass first; a slow or busy router (or a Wi-Fi link waking up) gets one more try at 1 s
+    foreach ($limit in 200, 1000) {
+      if ($gwTimes.Count) { break }
+      for ($i = 0; $i -lt 3; $i++) {
+        try {
+          $r = $p.Send($gw, $limit)
+          if ($r.Status -eq [System.Net.NetworkInformation.IPStatus]::Success) { $gwTimes += $r.RoundtripTime }
+        } catch {}
+      }
     }
     $inTimes = @()
     for ($i = 0; $i -lt 3; $i++) {
@@ -170,7 +176,7 @@ try {
         inMs = if ($inTimes.Count) { [math]::Round(($inTimes | Measure-Object -Average).Average, 1) } else { $null }
         inJitter = if ($inTimes.Count -gt 1) { [int](($inTimes | Measure-Object -Maximum).Maximum - ($inTimes | Measure-Object -Minimum).Minimum) } else { 0 }
       }
-    }
+    } else { $tune.latency = [ordered]@{ gw = $gw; missing = 'router-silent' } }
   }
 } catch {}
 $out.tune = $tune

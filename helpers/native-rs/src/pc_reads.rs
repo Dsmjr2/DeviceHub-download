@@ -1839,7 +1839,8 @@ pub fn pc_check() -> Value {
             let mut best_gw: Option<(i64, String)> = None;
             for r in routes {
                 let nh = r.get("NextHop").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                if nh.is_empty() {
+                // 0.0.0.0 is an on-link route (a VPN or a virtual adapter): nothing there answers a ping
+                if nh.is_empty() || nh == "0.0.0.0" {
                     continue;
                 }
                 let metric = r.get("RouteMetric").and_then(|v| v.as_i64()).unwrap_or(0);
@@ -1849,9 +1850,14 @@ pub fn pc_check() -> Value {
             }
             let gw = match best_gw {
                 Some((_, s)) => s,
-                None => return,
+                None => {
+                    t_c.lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .insert("latency".into(), json!({ "missing": "no-route" }));
+                    return;
+                }
             };
-            fn ping_three(host: &str) -> Vec<i64> {
+            fn ping_three(host: &str, timeout_ms: u32) -> Vec<i64> {
                 use std::net::Ipv4Addr;
                 use std::str::FromStr;
                 let ip = match Ipv4Addr::from_str(host) {
@@ -1906,7 +1912,7 @@ pub fn pc_check() -> Value {
                             std::ptr::null(),
                             reply.as_mut_ptr() as *mut _,
                             reply.len() as u32,
-                            200,
+                            timeout_ms,
                         );
                         if cnt > 0 {
                             let status = u32::from_ne_bytes([reply[4], reply[5], reply[6], reply[7]]);
@@ -1920,11 +1926,18 @@ pub fn pc_check() -> Value {
                     times
                 }
             }
-            let gw_t = ping_three(&gw);
+            // the fast pass first; a slow or busy router (or a Wi-Fi link waking up) gets one more try at 1 s
+            let mut gw_t = ping_three(&gw, 200);
             if gw_t.is_empty() {
+                gw_t = ping_three(&gw, 1000);
+            }
+            if gw_t.is_empty() {
+                t_c.lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .insert("latency".into(), json!({ "gw": gw, "missing": "router-silent" }));
                 return;
             }
-            let in_t = ping_three("1.1.1.1");
+            let in_t = ping_three("1.1.1.1", 200);
             let gw_ms = ((gw_t.iter().sum::<i64>() as f64 / gw_t.len() as f64) * 10.0).round() / 10.0;
             let gw_jit = if gw_t.len() > 1 {
                 gw_t.iter().max().unwrap() - gw_t.iter().min().unwrap()

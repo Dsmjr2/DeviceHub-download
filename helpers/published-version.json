@@ -1,8 +1,7 @@
 {
-  "version": "1.80",
-  "commit": "6bd373934294080d319aa15b887ec8717a69cb4c",
+  "version": "1.81",
+  "commit": "5436b208f697a4171eb5f5e94eb92a5e6994955a",
   "notes": [
-    "Auto-switch remembers the game's profile across a restart",
-    "Added devices show only while plugged in"
+    "PC check says why there is no ping, and retries a slow router"
   ]
 }

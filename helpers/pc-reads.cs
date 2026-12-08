@@ -691,12 +691,15 @@ public static class PcCheck {
   static void Latency(Dictionary<string, object> tune) {
     // network latency and ping jitter: the local router hop and the internet
     try {
-      var gw = Wmi("SELECT NextHop, RouteMetric FROM MSFT_NetRoute WHERE DestinationPrefix='0.0.0.0/0'", @"root\StandardCimv2").OrderBy(r => Convert.ToInt64(r["RouteMetric"] ?? 0)).Select(r => Str(r["NextHop"])).FirstOrDefault();
-      if (string.IsNullOrEmpty(gw)) return;
+      // 0.0.0.0 is an on-link route (a VPN or a virtual adapter): nothing there answers a ping
+      var gw = Wmi("SELECT NextHop, RouteMetric FROM MSFT_NetRoute WHERE DestinationPrefix='0.0.0.0/0'", @"root\StandardCimv2").OrderBy(r => Convert.ToInt64(r["RouteMetric"] ?? 0)).Select(r => Str(r["NextHop"])).FirstOrDefault(h => !string.IsNullOrEmpty(h) && h != "0.0.0.0");
+      if (string.IsNullOrEmpty(gw)) { lock (gate) tune["latency"] = new Dictionary<string, object> { { "missing", "no-route" } }; return; }
       using (var p = new System.Net.NetworkInformation.Ping()) {
-        Func<string, List<long>> three = (host) => { var t = new List<long>(); for (int i = 0; i < 3; i++) { try { var r = p.Send(host, 200); if (r.Status == System.Net.NetworkInformation.IPStatus.Success) t.Add(r.RoundtripTime); } catch { } } return t; };
-        var gwT = three(gw); var inT = three("1.1.1.1");
-        if (gwT.Count == 0) return;
+        Func<string, int, List<long>> three = (host, ms) => { var t = new List<long>(); for (int i = 0; i < 3; i++) { try { var r = p.Send(host, ms); if (r.Status == System.Net.NetworkInformation.IPStatus.Success) t.Add(r.RoundtripTime); } catch { } } return t; };
+        // the fast pass first; a slow or busy router (or a Wi-Fi link waking up) gets one more try at 1 s
+        var gwT = three(gw, 200); if (gwT.Count == 0) gwT = three(gw, 1000);
+        if (gwT.Count == 0) { lock (gate) tune["latency"] = new Dictionary<string, object> { { "gw", gw }, { "missing", "router-silent" } }; return; }
+        var inT = three("1.1.1.1", 200);
         lock (gate) tune["latency"] = new Dictionary<string, object> {
           { "gw", gw }, { "gwMs", Math.Round(gwT.Average(), 1) }, { "gwJitter", gwT.Count > 1 ? (int)(gwT.Max() - gwT.Min()) : 0 },
           { "inMs", inT.Count > 0 ? (object)Math.Round(inT.Average(), 1) : null }, { "inJitter", inT.Count > 1 ? (int)(inT.Max() - inT.Min()) : 0 } };
