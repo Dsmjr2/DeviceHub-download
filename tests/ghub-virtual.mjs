@@ -25,4 +25,14 @@ assert.equal(isAbsent({ plugin: true, notMine: { why: 'x' } }, 'connecting', tru
   assert.equal(isAbsent(a, 'connecting', true), true, 'its next connect says yes: still absent (it used to show here)');
   mine = true; await a.read();
   assert.equal(isAbsent(a, 'connected', true), false, 'a read of its own: shown'); }
+// an added device seen once but not plugged in now (6 Dec 2026, the Arctis Nova 5): not shown; shown while it is here,
+// and a reconnect after it was here does not hide it, a retry after missing does not flash it in
+{ const a = { plugin: true };
+  assert.equal(isAbsent(a, 'idle', true), true, 'seen once, before its first look: not shown');
+  assert.equal(isAbsent(a, 'missing', true), true, 'seen once, unplugged: not shown');
+  assert.equal(isAbsent(a, 'connecting', true), true, 'its retry after missing: still not shown');
+  assert.equal(isAbsent(a, 'connected', true), false, 'plugged in: shown');
+  assert.equal(isAbsent(a, 'connecting', true), false, 'reconnecting after it was here: still shown');
+  assert.equal(isAbsent(a, 'error', true), false, 'here but in an error: shown with its error');
+  assert.equal(isAbsent(a, 'missing', true), true, 'unplugged again: hidden'); }
 console.log('ghub-virtual (G HUB virtual keyboard not listed, a stepped-aside driver stays hidden): all good');

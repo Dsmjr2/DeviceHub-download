@@ -13,6 +13,8 @@ let n = 0;
 const check = (ok, what) => { n++; if (!ok) fails.push(what); };
 const events = [];
 let procs = [];
+const saved = [];
+let savedActive = '';
 const profiles = [
   { name: 'Valorant', games: ['valorant.exe'], devices: { mouse: { pollingRate: 8000 }, headset: { 'vol:playback': 30 }, keyboard: { effect: 5 } } },
   { name: 'Desktop', games: [], devices: { mouse: { pollingRate: 1000 }, headset: { 'vol:playback': 60 } } },
@@ -20,7 +22,7 @@ const profiles = [
 env.agent = true;
 env.toast = () => ({ update() {}, close() {}, done() {}, fail() {} });
 env.api = async (p, body) => {
-  if (p === '/api/settings') return { autoSwitch: true, defaultProfile: 'Desktop' };
+  if (p === '/api/settings') { if (body && 'autoSwitchActive' in body) { saved.push(body.autoSwitchActive); savedActive = body.autoSwitchActive; } return { autoSwitch: true, defaultProfile: 'Desktop', autoSwitchActive: savedActive }; }
   if (p === '/api/processes') { if (procs === null) throw new Error('tasklist failed'); return procs; }
   if (p === '/api/profiles') return profiles;
   if (p.startsWith('/api/games')) return p.includes('titles') ? {} : [];
@@ -83,6 +85,20 @@ try {
   await step();
   s = await step();
   check(s.ev.includes('write headset.vol:playback=60') && A.auto.active === null, `two empty lists in a row: game closed, the default profile applied (${s.ev.join(', ')})`);
+  check(saved.at(-1) === '', `the game closed: settings.json no longer names a switched-to profile (${saved.join(', ')})`);
+  check(saved.includes('Valorant'), 'the switched-to profile was kept in settings.json while the game ran');
+  // DeviceHub restarted mid-game (6 Dec 2026, the laptop restarted during The Finals) and the game is gone: the new start
+  // reads the kept profile and goes back to the default, instead of leaving the game's settings on
+  await core.write('mouse', 'pollingRate', 8000, { silent: true });
+  A.auto.active = null;
+  savedActive = 'Valorant';
+  A.startAutoSwitch();
+  await new Promise((r) => setTimeout(r, 20));
+  check(A.auto.active === 'Valorant', `a new start remembers the profile a game switched to (${A.auto.active})`);
+  procs = [];
+  await step();
+  s = await step();
+  check(s.ev.includes('write mouse.pollingRate=1000') && A.auto.active === null, `after a restart with no game running, the default profile is applied (${s.ev.join(', ')})`);
   // the server's program list fails instead of answering an empty list when tasklist fails or times out (so neither
   // auto-switch nor a game settings load mistakes "could not look" for "no game running")
   const srv = (await import('node:fs')).readFileSync(new URL('../server.js', import.meta.url), 'utf8');

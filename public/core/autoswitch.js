@@ -63,7 +63,7 @@ async function tick() {
   auto.missed = 0;
   const target = match || profiles.find((p) => p.name === auto.settings.defaultProfile) || null;
   // Game closed and there is no default to go back to: forget it, so starting the game again re-applies its profile.
-  if (!match && !target && auto.active) { auto.active = null; wifiProfile(null); emit(); return; }
+  if (!match && !target && auto.active) { setActive(null); wifiProfile(null); emit(); return; }
   // a profile applied while a device was asleep: its leftover changes are tried again quietly every check (10 s) until
   // they land (the mouse wakes when it is touched) or another profile takes over
   // (15 Nov 2026 bug hunt) only the changes still to do are tried (auto.retryKeys), never the whole profile again; a
@@ -95,7 +95,7 @@ async function tick() {
   try {
     const why = match ? `${gameTitle((match.games || []).map((g) => gameRunning(g, running, all)).find(Boolean))} started` : 'Game closed';
     const r = await apply(target);
-    auto.active = match ? target.name : null;
+    setActive(match ? target.name : null);
     auto.retry = r.left.length ? target.name : null;
     auto.retryKeys = r.left;
     auto.retryTries = 0;
@@ -107,7 +107,16 @@ async function tick() {
   } finally { auto.busy = false; emit(); }
 }
 
+// The profile a game switched to is kept in settings.json (autoSwitchActive), so a DeviceHub restart mid-game still goes
+// back to the default profile once the game is gone (6 Dec 2026, Shawn: "mouse should be at 1k since no game is running":
+// the laptop restarted during The Finals, the new start had forgotten Gaming was on and left the mouse at 4000 Hz).
+function setActive(name) {
+  if (auto.active === name) return;
+  auto.active = name;
+  saveSettings({ autoSwitchActive: name || '' }).catch(() => {});
+}
+
 export function startAutoSwitch() {
-  loadSettings();
+  loadSettings().then((st) => { if (!auto.active && st.autoSwitchActive) auto.active = st.autoSwitchActive; });
   setInterval(tick, 10000);  // a game is noticed within 10 s; each look starts tasklist, so not more often
 }

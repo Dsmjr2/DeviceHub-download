@@ -863,11 +863,19 @@ export function guard(a, folder, mark, deps = null) {
 // strayed (24 Oct 2026, a friend's PC: "the logitech keyboard keeps appearing"): a driver that stepped aside this run
 // stays absent until a read of its own succeeds. Its connect() can answer yes on a shared receiver and step aside only
 // at the first read, and that yes used to clear notMine for the moment between, so it showed at every start and retry.
+// unplugged (6 Dec 2026, Shawn: "why is the arctis headset appearing in my devicehub when it isnt plugged in"): an
+// added device seen once (an Arctis Nova 5 dongle plugged in for an evening) stayed on the sidebar and Overview as
+// unplugged for good. It is now shown only while its device is here: absent while missing, and while (re)connecting
+// when its last answer was missing or it has had none yet this run, so a retry every 20 s does not flash it in.
 export function isAbsent(a, status, wasSeen) {
   if (!a?.plugin) return false;
   if (a.strayed) return true;
+  if (!['idle', 'connecting'].includes(status)) a.lastSettled = status;
   if (['connected', 'asleep'].includes(status)) return false;
-  return !!a.notMine || (!!a.onlyIfFound && !wasSeen);
+  if (a.notMine || (a.onlyIfFound && !wasSeen)) return true;
+  if (status === 'missing') return true;
+  if (['idle', 'connecting'].includes(status)) return !a.lastSettled || a.lastSettled === 'missing';
+  return false;
 }
 // "not this driver's device" (see the header): connect() and read() errors with notMine become a quiet "not connected".
 // Returns the adapter (the same object). The rest stops the driver asking a device that is not its own every 20 s.

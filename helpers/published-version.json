@@ -1,7 +1,8 @@
 {
-  "version": "1.79",
-  "commit": "54fd771a71903ef12e8c265b1a8f6f7c6b3290ad",
+  "version": "1.80",
+  "commit": "6bd373934294080d319aa15b887ec8717a69cb4c",
   "notes": [
-    "Window drawn by the CPU: far less memory"
+    "Auto-switch remembers the game's profile across a restart",
+    "Added devices show only while plugged in"
   ]
 }
