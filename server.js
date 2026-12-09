@@ -425,8 +425,8 @@ async function api(req, res, url) {
           // (27 Oct 2026: 10 "crashes" in a day were all restarts; helpers/auto-report.mjs crashLineIn)
           if (mm) { const one = /exited with code 1;/.test(l) && !crashLine; crashLine = false; if (one) continue; }
           // code -1 is a process stopped from outside (a restart), not a crash; nor is Windows closing DeviceHub at
-          // sign-out, shutdown or a closed console (1073807364 = 0x40010004, -1073741510 = 0xC000013A; auto-report.mjs)
-          if (mm && !/exited with code (-1|1073807364|-1073741510|3221225786);/.test(l)) {
+          // sign-out, shutdown or a closed console (1073807364 = 0x40010004, -1073741510 = 0xC000013A, -1073741205 = 0xC000026B; auto-report.mjs)
+          if (mm && !/exited with code (-1|1073807364|-1073741510|3221225786|-1073741205|3221226091);/.test(l)) {
             const at = new Date(mm[1]).getTime();
             if (at > since) crashes++;
             if (Number.isFinite(at) && (!lastCrashAt || at > lastCrashAt)) lastCrashAt = at;   // for "stable for" (Settings > Health)

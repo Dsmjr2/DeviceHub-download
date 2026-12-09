@@ -180,6 +180,8 @@ try {
   ok(ar.crashBefore(lines)?.code === 1, 'a crash before this start is found');
   ok(ar.crashBefore(['DeviceHub on http://localhost:5577', '[launcher] 10/22/2026 14:03:11 server exited with code -1; restart 1 of 5', 'DeviceHub on http://localhost:5577']) === null, 'code -1 (stopped from outside) is not a crash');
   // support issue 3 (22 Oct 2026): Windows closing DeviceHub at sign-out, shutdown or a closed console is not a crash
+  // 9 Dec 2026 (support issues 28-30): the start the launcher tries while Windows is still shutting down
+  ok(ar.crashBefore(['DeviceHub on http://localhost:5577', '[launcher] 12/03/2026 18:07:58 server exited with code 1073807364; restart 1 of 5', '[launcher] 12/03/2026 18:08:01 server exited with code -1073741205; restart 2 of 5', 'DeviceHub on http://localhost:5577']) === null && ar.closedByWindows(-1073741205) && ar.closedByWindows(3221226091), 'a start refused while Windows shuts down (0xC000026B) is not a crash');
   ok(ar.crashBefore(['DeviceHub on http://localhost:5577', '[launcher] 10/22/2026 19:44:45 server exited with code 1073807364; restart 1 of 5', 'DeviceHub on http://localhost:5577']) === null, 'code 1073807364 (0x40010004, Windows closed the console) is not a crash');
   ok(ar.crashBefore(['DeviceHub on http://localhost:5577', '[launcher] 10/27/2026 1:00:00 server exited with code 1; restart 1 of 5', 'DeviceHub on http://localhost:5577']) === null, 'code 1 with no [crash] line (End task, taskkill /F) is not a crash');
   ok(ar.crashBefore(['DeviceHub on http://localhost:5577', '[crash] uncaught error: Error: x', '[launcher] 10/27/2026 1:00:00 server exited with code 1; restart 1 of 5', 'DeviceHub on http://localhost:5577'])?.code === 1, 'code 1 after a [crash] line is a crash');

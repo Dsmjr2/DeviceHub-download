@@ -1,7 +1,7 @@
 {
-  "version": "1.82",
-  "commit": "a47f15b0d1df637de4bf38a287ae4c300b44dfd2",
+  "version": "1.83",
+  "commit": "534966582d1603e234c13b9057705308232a9674",
   "notes": [
-    "Graphics card card reads AMD and Intel cards from Windows"
+    "A start refused while Windows shuts down is not reported as a crash"
   ]
 }

@@ -336,7 +336,10 @@ export const _episodes = episodes;
 // shutting down or restarting, or its console window was closed. Node then ends with 1073807364 (0x40010004,
 // DBG_TERMINATE_PROCESS: the console's close, logoff or shutdown event) or -1073741510 (0xC000013A,
 // STATUS_CONTROL_C_EXIT: Ctrl+C or Ctrl+Break). Nothing went wrong inside DeviceHub, so no report is sent.
-export const CLOSED_BY_WINDOWS = new Set([1073807364, -1073741510, 3221225786]);
+// Nor the start the launcher tries 3 s later while Windows is still shutting down (9 Dec 2026, support issues 28-30:
+// one PC reported a crash every evening): Windows refuses it with -1073741205 (0xC000026B,
+// STATUS_DLL_INIT_FAILED_LOGOFF: no new program while the session is ending).
+export const CLOSED_BY_WINDOWS = new Set([1073807364, -1073741510, 3221225786, -1073741205, 3221226091]);
 export const closedByWindows = (code) => CLOSED_BY_WINDOWS.has(Number(code));
 export function crashBefore(lines) {
   const starts = [];
