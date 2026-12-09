@@ -50,13 +50,15 @@ function keepFresh() {
 // the same card as the processor's (ui/pc-health.js chipCard, 24 Oct 2026: one look for both)
 function gpuCard(g) {
   return chipCard({
-    title: 'Graphics card', name: g.name.replace(/^NVIDIA (GeForce )?/i, ''), tempC: g.tempC, loadPct: g.loadPct, history: g.idle ? null : history, everyS: READ_MS / 1000,   // 31 Oct 2026: the graph's "last N" from the real reading
+    title: 'Graphics card', name: g.name.replace(/^(NVIDIA (GeForce )?|AMD )/i, ''), tempC: g.tempC, loadPct: g.loadPct, history: g.idle ? null : history, everyS: READ_MS / 1000,   // 31 Oct 2026: the graph's "last N" from the real reading
     // asleep (a laptop's card with nothing on it): "idle", as Acer's app says, and it is not woken to read it (helpers/gpu.js)
     tempText: g.idle ? 'idle' : null,
-    fan: g.idle || g.fanPct == null ? null : { pct: g.fanPct, value: g.fanPct === 0 ? 'Stopped' : `${g.fanPct}%`, label: 'fans' },
+    // a card read from Windows (AMD, Intel) gives its fans in RPM when its driver reports them, never a %
+    fan: g.idle ? null : g.fanPct != null ? { pct: g.fanPct, value: g.fanPct === 0 ? 'Stopped' : `${g.fanPct}%`, label: 'fans' }
+      : g.fanRpm != null ? { pct: Math.min(100, Math.round(g.fanRpm / 35)), value: `${g.fanRpm} RPM`, label: 'fans' } : null,
     rows: [['Power', g.powerW == null ? null : `${Math.round(g.powerW)} of ${Math.round(g.powerLimitW || 0)} W`],
       ['Headroom', g.headroomC == null ? null : `${g.headroomC} °C before it slows`],
-      ['Video memory', g.memUsedMB == null ? null : `${(g.memUsedMB / 1024).toFixed(1)} of ${(g.memTotalMB / 1024).toFixed(0)} GB`]],
+      ['Video memory', g.memUsedMB == null ? null : g.memTotalMB ? `${(g.memUsedMB / 1024).toFixed(1)} of ${(g.memTotalMB / 1024).toFixed(0)} GB` : `${(g.memUsedMB / 1024).toFixed(1)} GB in use`]],
   });
 }
 

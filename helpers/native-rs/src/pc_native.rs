@@ -500,10 +500,12 @@ pub fn gpu_sensors_read() -> Vec<Value> {
                         Value::Null
                     };
                     let fan_rpm = if rpm > 0 { json!(rpm) } else { Value::Null };
+                    // the LUID as Windows' GPU counters name the adapter (helpers/gpu.js matches load and memory by it)
                     r.push(json!({
                         "name": n,
                         "tempC": temp_c,
                         "fanRpm": fan_rpm,
+                        "luid": format!("0x{:08X}_0x{:08X}", a.luid_high as u32, a.luid_low),
                     }));
                 }
             }

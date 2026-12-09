@@ -221,7 +221,8 @@ public static class DhGpuSensors {
           // D3DKMT_ADAPTER_PERFDATA: FanRPM at 48, Power (tenths of a percent) at 52, Temperature (tenths of a degree C) at 56
           uint rpm = (uint)Marshal.ReadInt32(perf, 48), temp = (uint)Marshal.ReadInt32(perf, 56);
           if (rpm == 0 && temp == 0) continue;
-          r.Add(new Dictionary<string, object> { { "name", n }, { "tempC", temp > 0 ? Math.Round(temp / 10.0, 1) : (object)null }, { "fanRpm", rpm > 0 ? (object)rpm : null } });
+          r.Add(new Dictionary<string, object> { { "name", n }, { "tempC", temp > 0 ? Math.Round(temp / 10.0, 1) : (object)null }, { "fanRpm", rpm > 0 ? (object)rpm : null },
+            { "luid", "0x" + ((uint)a.luidHigh).ToString("X8") + "_0x" + a.luidLow.ToString("X8") } });   // as Windows' GPU counters name the adapter (helpers/gpu.js)
         } finally { Marshal.FreeHGlobal(name); Marshal.FreeHGlobal(perf); var c = new CLOSE { hAdapter = a.hAdapter }; D3DKMTCloseAdapter(ref c); }
       }
     } finally { Marshal.FreeHGlobal(e.adapters); }

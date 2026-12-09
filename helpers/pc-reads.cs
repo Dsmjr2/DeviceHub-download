@@ -210,6 +210,32 @@ public static class PcReads {
     return new Dictionary<string, object> { { "screens", DhDisplay.Read() }, { "nightLight", nl } };
   }
 
+  // ---- helpers/gpu.js, a card nvidia-smi does not read (AMD, Intel; 9 Dec 2026): each adapter's load and video memory
+  // in use from Windows' own GPU counters, as Task Manager. Load is the busiest engine type, summed over programs ----
+  public static object GpuUsage() {
+    var load = new Dictionary<string, double>(); var mem = new Dictionary<string, double>();
+    Func<string, string> luid = n => { int i = n.IndexOf("luid_"); if (i < 0) return null; var rest = n.Substring(i + 5); int e = rest.IndexOf("_phys"); return e < 0 ? rest : rest.Substring(0, e); };
+    try {
+      foreach (var m in Wmi("SELECT Name, UtilizationPercentage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine")) {
+        var n = Convert.ToString(m["Name"]) ?? ""; var l = luid(n); int t = n.IndexOf("engtype_"); if (l == null || t < 0) continue;
+        var k = l + "|" + n.Substring(t + 8); double v; load.TryGetValue(k, out v); load[k] = v + Convert.ToDouble(m["UtilizationPercentage"] ?? 0);
+      }
+    } catch { }
+    try {
+      foreach (var m in Wmi("SELECT Name, DedicatedUsage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdapterMemory")) {
+        var l = luid(Convert.ToString(m["Name"]) ?? ""); if (l == null) continue;
+        double v; mem.TryGetValue(l, out v); mem[l] = v + Convert.ToDouble(m["DedicatedUsage"] ?? 0);
+      }
+    } catch { }
+    var r = new List<object>();
+    foreach (var id in load.Keys.Select(k => k.Split('|')[0]).Concat(mem.Keys).Distinct().OrderBy(x => x)) {
+      var engines = load.Where(p => p.Key.StartsWith(id + "|")).Select(p => p.Value).ToList();
+      r.Add(new Dictionary<string, object> { { "luid", id }, { "loadPct", engines.Count > 0 ? (object)(int)Math.Min(100, Math.Round(engines.Max())) : null },
+        { "memUsedMB", mem.ContainsKey(id) ? (object)(long)Math.Round(mem[id] / 1048576.0) : null } });
+    }
+    return r;
+  }
+
   // ---- helpers/pc-sensors.ps1: graphics cards (D3DKMT), the ACPI thermal zones, the CPU's load and clock ----
   // the same counters Win32_PerfFormattedData_* formats, read straight from Windows' performance counters (kept open:
   // a WMI query of the formatted classes took ~0.27 s each, every 5 s while the PC page is open); WMI when they fail
@@ -361,6 +387,7 @@ public static class PcReads {
       case "display-read": o["result"] = DisplayRead(); break;
       case "sensors": o["result"] = Sensors(); break;
       case "gpu-power": o["result"] = GpuPower(); break;
+      case "gpu-usage": o["result"] = GpuUsage(); break;
       case "installed": o["result"] = Installed(); break;
       case "pc-check": o["result"] = PcCheck.Facts(); break;
       case "std-battery-bt": o["result"] = StdBatteryBt(); break;

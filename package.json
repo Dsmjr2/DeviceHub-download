@@ -155,6 +155,7 @@
       "tests/pc-commands.mjs",
       "tests/sleep-monitors.mjs",
       "tests/gpu-idle.mjs",
+      "tests/gpu-windows.mjs",
       "tests/acer-control.mjs",
       "tests/rust-helper-optin.mjs",
       "tests/rust-helper-safety.mjs",

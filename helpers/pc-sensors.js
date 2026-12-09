@@ -113,7 +113,9 @@ function decide({ nvidia = null, kmt = [], zones = [], pawnio: hasPawnio = false
   for (const g of nv) readings.push({ name: g.name, kind: 'gpu', tempC: round(g.tempC), fanPct: g.fanPct, fanRpm: null, source: "NVIDIA's nvidia-smi" });
   for (const g of kmt || []) {
     if (nv.some((n) => sameCard(n.name, g.name))) continue;
-    readings.push({ name: g.name || 'Graphics card', kind: 'gpu', tempC: round(g.tempC), fanPct: null, fanRpm: g.fanRpm ?? null, source: "Windows (the card's own driver)" });
+    // with no card of NVIDIA's read, the first of these is the one on the Graphics card card (helpers/gpu.js): not listed twice
+    const onCard = !nv.length && !readings.some((r) => r.kind === 'gpu');
+    readings.push({ name: g.name || 'Graphics card', kind: 'gpu', tempC: round(g.tempC), fanPct: null, fanRpm: g.fanRpm ?? null, source: "Windows (the card's own driver)", ...(onCard ? { onCard: true } : {}) });
   }
   // the ACPI zones: only a real reading, and only when LibreHardwareMonitor does not read the CPU itself
   for (const z of lhmOk ? [] : zones || []) {
@@ -198,4 +200,11 @@ async function read({ gpu = require('./gpu'), cpuReader = require('./cpu-sensors
 }
 function stop() { clearTimeout(idle); idle = null; if (proc) { try { proc.kill(); } catch {} proc = null; } }
 
-module.exports = { read, stop, _test: { decide, zoneTemp, cpuCard, nodeCpu, askSession } };
+// each graphics card's temperature and fan RPM as its driver reports them to Windows (helpers/gpu.js, a card that is
+// not NVIDIA's): the reader's answer, waited for the first time
+async function windowsGpus() {
+  const s = (await sessionNow()) || (await (asking || askReader()).catch(() => null));
+  return s?.gpus || [];
+}
+
+module.exports = { read, stop, windowsGpus, _test: { decide, zoneTemp, cpuCard, nodeCpu, askSession } };

@@ -246,7 +246,8 @@ helpers/pc-map.js          this PC, read-only: CPU, graphics card, board, RAM, U
 helpers/openrgb.js         PC lights through OpenRGB's SDK server (127.0.0.1:6742), backed up and read back
 helpers/board-lights.mjs   Add board, fan and RAM lights / Remove board lights: PawnIO + the elevated OpenRGB task, on a click
 helpers/camera.cs, .js     webcam picture settings (DirectShow's standard controls), backed up, one at a time, read back
-helpers/gpu.js             the graphics card's temperature, fans, load, power (NVIDIA's nvidia-smi), read-only: the PC page
+helpers/gpu.js             the graphics card's temperature, fans, load, power (NVIDIA's nvidia-smi; any other card from Windows:
+                           D3DKMT and the GPU counters, the helper's gpu-usage), read-only: the PC page
 helpers/display.js         each screen's resolution, refresh rate, HDR, main screen (backed up, tested, 15 s Keep or put back); Night light read only (docs/handoff/display-health.md)
 helpers/pc-sensors.js      Temperatures and fans, read only (nvidia-smi, D3DKMT, ACPI zones); helpers/pc-check.js the PC check (a list of check functions); both on the PC page
 helpers/cpu-sensors.mjs    the CPU temperature and board fans add-on (LibreHardwareMonitor, on the person's click), read only

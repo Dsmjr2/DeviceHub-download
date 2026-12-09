@@ -560,6 +560,59 @@ pub fn gpu_power() -> Vec<Value> {
     r
 }
 
+// helpers/gpu.js, a card nvidia-smi does not read (AMD, Intel; 9 Dec 2026): each adapter's load and video memory in
+// use from Windows' own GPU counters, as Task Manager shows them. Load is the busiest engine type, summed over programs.
+pub fn gpu_usage() -> Vec<Value> {
+    fn num(v: Option<&Value>) -> f64 {
+        v.and_then(|v| v.as_f64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok())))
+            .unwrap_or(0.0)
+    }
+    fn luid_of(name: &str) -> Option<String> {
+        let rest = &name[name.find("luid_")? + 5..];
+        Some(rest[..rest.find("_phys").unwrap_or(rest.len())].to_string())
+    }
+    let mut load: HashMap<String, HashMap<String, f64>> = HashMap::new();
+    let mut mem: HashMap<String, f64> = HashMap::new();
+    for m in wmi::query(
+        "root\\cimv2",
+        "SELECT Name, UtilizationPercentage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine",
+        &["Name", "UtilizationPercentage"],
+    )
+    .unwrap_or_default()
+    {
+        let name = m.get("Name").and_then(|v| v.as_str()).unwrap_or("");
+        let (Some(l), Some(t)) = (luid_of(name), name.find("engtype_")) else {
+            continue;
+        };
+        *load.entry(l).or_default().entry(name[t + 8..].to_string()).or_insert(0.0) += num(m.get("UtilizationPercentage"));
+    }
+    for m in wmi::query(
+        "root\\cimv2",
+        "SELECT Name, DedicatedUsage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdapterMemory",
+        &["Name", "DedicatedUsage"],
+    )
+    .unwrap_or_default()
+    {
+        let name = m.get("Name").and_then(|v| v.as_str()).unwrap_or("");
+        if let Some(l) = luid_of(name) {
+            *mem.entry(l).or_insert(0.0) += num(m.get("DedicatedUsage"));
+        }
+    }
+    let mut ids: Vec<String> = load.keys().chain(mem.keys()).cloned().collect();
+    ids.sort();
+    ids.dedup();
+    ids.into_iter()
+        .map(|id| {
+            let l = load.get(&id).map(|e| e.values().cloned().fold(0.0, f64::max));
+            json!({
+                "luid": id,
+                "loadPct": l.map(|v| v.round().min(100.0) as i64),
+                "memUsedMB": mem.get(&id).map(|b| (b / 1048576.0).round() as i64),
+            })
+        })
+        .collect()
+}
+
 pub fn bluetooth() -> Vec<Value> {
     let all = devices(false);
     let top: Vec<&Dev> = all
@@ -1989,6 +2042,7 @@ pub fn handle(rest: &str) -> String {
         "display-read" => display_read(),
         "sensors" => sensors(),
         "gpu-power" => json!(gpu_power()),
+        "gpu-usage" => json!(gpu_usage()),
         "installed" => json!(installed()),
         "pc-check" => pc_check(),
         "std-battery-bt" => std_battery_bt(),

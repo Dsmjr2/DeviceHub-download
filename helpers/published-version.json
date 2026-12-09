@@ -1,7 +1,7 @@
 {
-  "version": "1.81",
-  "commit": "5436b208f697a4171eb5f5e94eb92a5e6994955a",
+  "version": "1.82",
+  "commit": "a47f15b0d1df637de4bf38a287ae4c300b44dfd2",
   "notes": [
-    "PC check says why there is no ping, and retries a slow router"
+    "Graphics card card reads AMD and Intel cards from Windows"
   ]
 }

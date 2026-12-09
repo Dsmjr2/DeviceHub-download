@@ -116,9 +116,10 @@ export function tempsCard(rerender, page = 'fans') {
     return el;
   }
   const cs = temps?.cpuSensors || {};
-  // Exclude CPU temps, NVIDIA GPU (has its own card), and the CPU fan (already displayed on the Processor card)
+  // Exclude CPU temps, the graphics card on the Graphics card card (NVIDIA's, or onCard: the one read from Windows),
+  // and the CPU fan (already displayed on the Processor card)
   const cpuFan = temps?.cpu?.fanName;
-  const rows = (temps?.readings || []).filter((r) => r.kind !== 'cpu' && !(r.kind === 'gpu' && /nvidia-smi/.test(r.source || '')) && !(r.kind === 'fan' && cpuFan && r.name === cpuFan));
+  const rows = (temps?.readings || []).filter((r) => r.kind !== 'cpu' && !(r.kind === 'gpu' && (r.onCard || /nvidia-smi/.test(r.source || ''))) && !(r.kind === 'fan' && cpuFan && r.name === cpuFan));
   const fans = rows.filter((r) => r.kind === 'fan');
   const boardTemps = rows.filter((r) => r.kind !== 'fan');
   const el = card([h('h2', {}, 'Motherboard & case fans')],
