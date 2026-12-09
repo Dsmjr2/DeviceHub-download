@@ -39,13 +39,13 @@ export const roundHz = (hz) => (!Number.isFinite(hz) || hz <= 0 ? 0 : hz >= 1000
 // (KB5028185) Windows 11 gives a background program only about 125 mouse messages a second (measured here: 130).
 export const BROWSER_MAX_HZ = 2000;
 export function verdict(r, setHz) {
-  if (!r || !Number.isFinite(r.events) || !Number.isFinite(r.movingMs) || !Number.isFinite(r.hz) || r.events < MIN_EVENTS || r.movingMs < 1000 || r.hz <= 0) return { kind: 'short', line: 'Not enough movement to measure. Press Start and keep the mouse moving in circles for the whole 5 seconds.' };
+  if (!r || !Number.isFinite(r.events) || !Number.isFinite(r.movingMs) || !Number.isFinite(r.hz) || r.events < MIN_EVENTS || r.movingMs < 1000 || r.hz <= 0) return { kind: 'short', line: 'Not enough movement. Keep the mouse moving for all 5 seconds.' };
   const got = roundHz(r.hz);
-  const shaky = r.steady < 0.7 ? ' It was uneven, which usually means a weak wireless signal or a busy USB port.' : '';
+  const shaky = r.steady < 0.7 ? ' It was uneven, likely a weak signal or a busy USB port.' : '';
   if (!Number.isFinite(setHz) || setHz <= 0) return { kind: 'match', line: `About ${got} Hz arrived.${shaky}` };
   if (r.hz >= setHz * 0.75 && r.hz <= setHz * 1.25) return { kind: 'match', line: `About ${got} Hz arrived. That matches the ${setHz} Hz it is set to.${shaky}` };
-  if (r.hz > setHz * 1.25) return { kind: 'high', line: `About ${got} Hz arrived, more than the ${setHz} Hz it is set to. Another mouse may have been moving too.` };
-  if (setHz > BROWSER_MAX_HZ && r.hz >= BROWSER_MAX_HZ * 0.75) return { kind: 'limit', line: `About ${got} Hz reached this page. A browser can't count much past ${BROWSER_MAX_HZ} Hz, so this test can't confirm ${setHz} Hz, but it shows the mouse, dongle and port are fast. That is not a fault.${shaky}` };
+  if (r.hz > setHz * 1.25) return { kind: 'high', line: `About ${got} Hz, more than the ${setHz} Hz set. Another mouse may have moved.` };
+  if (setHz > BROWSER_MAX_HZ && r.hz >= BROWSER_MAX_HZ * 0.75) return { kind: 'limit', line: `About ${got} Hz reached this page. A browser can't count past ${BROWSER_MAX_HZ} Hz, so ${setHz} Hz can't be confirmed here. Nothing is wrong.${shaky}` };
   const high = setHz > BROWSER_MAX_HZ ? ` At ${setHz} Hz the browser can also miss reports, so try the test at 1000 Hz too.` : '';
-  return { kind: 'low', line: `Only about ${got} Hz arrived, but it is set to ${setHz} Hz. Plug the dongle or cable straight into the PC (not a hub or the front panel) and keep the dongle close to the mouse, then test again.${high}${shaky}` };
+  return { kind: 'low', line: `Only about ${got} of ${setHz} Hz. Use a USB port on the back of the PC and keep the dongle close.${high}${shaky}` };
 }

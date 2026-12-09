@@ -151,6 +151,6 @@ export function gameModeCard(rerender) {
     ...(st.games || []).map(gameBlock),
     st.error ? h('div', { class: 'bad', style: { marginTop: '8px' } }, st.error) : null,
     line ? h('p', { style: { margin: '10px 0 0' } }, h('b', {}, `${line}.`)) : null,
-    h('p', { class: 'faint', style: { margin: '6px 0 0' } }, 'Changes only what you pick while the game runs. Puts it all back when it quits.'),
+    h('p', { class: 'faint', style: { margin: '6px 0 0' } }, 'Changes only what you pick, and undoes it when the game closes.'),
     st.picking ? picker() : h('div', { class: 'actions', style: { marginTop: '12px' } }, button('Add a game', openPicker, { kind: 'small', ic: 'plus' })));
 }

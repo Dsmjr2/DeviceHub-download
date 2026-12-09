@@ -72,7 +72,7 @@ export function pollingTest(setHz, card, who = 'mouse', title = 'Polling rate te
       const v = verdict(run.result, run.setHz);
       return box.replaceChildren(
         h('div', { class: 'stat' }, h('b', {}, v.kind === 'short' ? '—' : `${roundHz(run.result.hz)} Hz`), h('span', {}, 'measured')),
-        h('p', { style: { margin: '10px 0' } }, v.kind === 'short' && run.stoppedEarly ? 'Stopped before there was enough to measure. Press Test again and keep the mouse moving for the whole 5 seconds.' : v.line),
+        h('p', { style: { margin: '10px 0' } }, v.kind === 'short' && run.stoppedEarly ? 'Stopped too soon. Press Test again and move for the full 5 seconds.' : v.line),
         h('div', { class: 'actions' }, button('Test again', () => { run.stoppedEarly = false; start(setHz, who); }, { kind: 'ghost small' })));
     }
     box.replaceChildren(p(`Press Start, then move the mouse in circles for 5 seconds.${setHz ? ` It is set to ${setHz} Hz.` : ''} Nothing on the mouse changes.`),

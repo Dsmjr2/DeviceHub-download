@@ -37,7 +37,7 @@ function careLine(d) {
   if (chg) lines.push(`While charging: ${chg[1]}.`);
   if (!lines.length) return null;
   const waits = [low, chg].some((x) => x && x[0].readOnly);
-  return h('p', { class: 'faint', style: { marginTop: '12px', fontSize: '12.5px' } }, `Battery saving. ${lines.join(' ')}${waits ? ' It waits while that setting is read-only.' : ''}`);
+  return h('p', { class: 'faint', style: { marginTop: '12px', fontSize: '12.5px' } }, `Battery saving. ${lines.join(' ')}${waits ? ' Starts once settings are turned on.' : ''}`);
 }
 const batteryPill = (d) => {
   const b = d.battery;
@@ -172,7 +172,7 @@ function turnOnBanner(d, redraw) {
   return h('div', { class: 'banner info' }, icon('shield'),
     h('div', { class: 'grow' },
       h('b', {}, `Reading your ${d.adapter.title} safely`),
-      h('small', {}, checkNote[d.id] || 'Settings start read-only. Click Turn on settings to verify and unlock controls on this device.')),
+      h('small', {}, checkNote[d.id] || 'Read-only for now. Press Turn on settings to unlock them.')),
     h('div', { class: 'actions' }, button('Turn on settings', run, { kind: 'primary small', ic: 'plug' })));
 }
 

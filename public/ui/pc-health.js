@@ -210,7 +210,7 @@ const DEMO_CHECK = () => ({ at: new Date().toISOString(), summary: { warn: 3, in
   { id: 'device-errors', title: 'Devices', level: 'ok', line: 'No device reports a problem.' },
   { id: 'crashes', title: 'Crashes', level: 'ok', line: 'No crashes in the last 30 days.' },
   { id: 'restart', title: 'Restart', level: 'ok', line: 'No restart is waiting.' },
-  { id: 'power-plan', title: 'Power plan', level: 'warn', line: 'Balanced: the CPU slows down to save power. High performance keeps it fast in games.', link: { text: 'Switch to High performance', fix: 'power-plan' } },
+  { id: 'power-plan', title: 'Power plan', level: 'ok', line: 'Balanced. High performance is faster in games.', link: { text: 'Switch to High performance', fix: 'power-plan' } },
   { id: 'bg-record', title: 'Background recording', level: 'warn', line: 'Xbox Game Bar records the last minutes all the time, which costs frames. Turn off "Record what happened".', link: { text: 'Captures', settings: 'captures' } }] });
 let check = null, checkErr = null, checkAt = 0, checking = false, redrawCheck = () => {}, lastDrawn = 0, okOpen = false, appNote = null;
 async function runCheck(fresh) {
@@ -236,7 +236,7 @@ async function runFix(l) {
   if (fixing) return;
   if (isDemo()) { appNote = 'Demo mode: in the app this switches the power plan.'; redrawCheck(); return; }
   fixing = l.fix; redrawCheck();
-  try { const r = await env.api('/api/pc-check/fix', { id: l.fix }); appNote = `Power plan: ${r.now} (was ${r.was}; Power Options switches it back).`; }
+  try { const r = await env.api('/api/pc-check/fix', { id: l.fix }); appNote = `Power plan is now ${r.now}. It was ${r.was}.`; }
   catch (e) { appNote = `Not changed: ${e.message}.`; }
   fixing = null;
   await runCheck(true);
@@ -284,7 +284,7 @@ export function okSummary(results) {
 }
 export function splitResults(results) {
   // shown: what needs a look, notes, free space, graphics driver, CPU, and BIOS; network-jitter lives in the connection strip
-  const shown = results.filter((r) => r.id !== 'network-jitter' && (r.level !== 'ok' || r.id === 'gpu-driver' || r.id === 'cpu-driver' || r.id === 'bios' || r.id === 'disk-space'));
+  const shown = results.filter((r) => r.id !== 'network-jitter' && (r.level !== 'ok' || r.id === 'gpu-driver' || r.id === 'cpu-driver' || r.id === 'bios' || r.id === 'disk-space' || r.id === 'power-plan'));
   // keep stable original order so items never jump around on Check again
   return { shown, fine: results.filter((r) => r.id !== 'network-jitter' && !shown.includes(r)) };
 }
@@ -321,8 +321,8 @@ export function pcCheckCard(rerender) {
       : inLevel !== 'ok' ? 'Slow internet connection'
         : 'Good connection';
   const netNote = !lat || lat.gwMs == null ? null
-    : gwLevel !== 'ok' ? 'Wi-Fi ping spikes to your router (interference or background scans).'
-      : inLevel !== 'ok' ? 'Wi-Fi to router is fast; higher ping is from your ISP or game servers.'
+    : gwLevel !== 'ok' ? 'Ping to your router is jumping.'
+      : inLevel !== 'ok' ? 'The higher ping is from your provider or the game servers.'
         : null;
 
   const latStrip = lat && lat.gwMs != null ? h('div', { class: 'pcc-net-strip' },

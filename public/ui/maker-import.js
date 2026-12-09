@@ -46,7 +46,7 @@ export function makerImportCard(rerender = () => {}) {
     rerender();
   };
   return card([h('h2', {}, 'Bring over from G HUB')],
-    h('p', { class: 'faint', style: { margin: '0 0 10px' } }, 'Your mouse setups saved in Logitech G HUB. Each can become a DeviceHub profile; nothing changes on the mouse until you apply it.'),
+    h('p', { class: 'faint', style: { margin: '0 0 10px' } }, 'Turn your G HUB mouse setups into profiles. Nothing changes until you apply one.'),
     ...setups.map((s, i) => h('div', { class: 'row', style: { alignItems: 'center', gap: '10px', padding: '6px 0' } },
       h('div', { class: 'grow' }, h('b', {}, s.name), h('small', { class: 'faint', style: { display: 'block' } }, st.note[i] || line(s))),
       /^Made /.test(st.note[i] || '') ? null : button('Make a profile', () => make(s, i), { kind: 'ghost small', ic: 'plus' }))));

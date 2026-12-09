@@ -209,7 +209,7 @@ export function batteryCell({ id, percent, charging, big, reported, compact }) {
   // time left once DeviceHub has watched the battery drain for a while (30 min and 2%); nothing until then
   const note = charging ? (p >= 100 ? 'Charged' : 'Charging') : est?.hoursLeft ? timeLeft(est.hoursLeft) : null;
   // the hover note is the mouse's and the headset's only (an added device shows no tooltip)
-  const tip = id !== 'mouse' && id !== 'headset' ? null : reported != null && reported !== p ? `The mouse itself reads ${reported}% (the charger lifts its voltage); DeviceHub's level is ${p}%.`
+  const tip = id !== 'mouse' && id !== 'headset' ? null : reported != null && reported !== p ? `The mouse says ${reported}%, but charging makes it read high. Real level: ${p}%.`
     : est?.ratePerHour && !charging ? `Draining about ${est.ratePerHour}% an hour lately` : null;
   // --pct: the level as a plain number for a look that draws the battery its own way (Old School's hitpoints orb, 23 Oct
   // 2026); the other looks ignore it

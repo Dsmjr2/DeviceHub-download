@@ -283,15 +283,15 @@ function pickStep() {
   const openPage = (d) => { location.hash = runningCopy(d)?.page || d.ready?.page || '#/setup'; };
   return h('div', {},
     card([h('h2', {}, learnable.length ? 'Pick the device to learn' : 'Nothing to learn')],
-      learnable.length ? null : p(working.length ? 'Every device here already works with DeviceHub. Learn a device is only for one it cannot control yet: plug it in, then press Look again.' : 'Everything plugged in already works with DeviceHub, or has nothing to set. Learn a device is only for a mouse, keyboard or headset it cannot control yet: plug it in, then press Look again.'),
-      st.want && !wanted ? faint('The device you picked is not plugged in, or there is nothing on it to learn.') : null,
+      learnable.length ? null : p(working.length ? 'Everything here already works. Plug in a new device, then press Look again.' : 'Nothing here needs learning. Plug in a new device, then press Look again.'),
+      st.want && !wanted ? faint('That device is not plugged in, or has nothing to learn.') : null,
       ...learnable.map(learnRow),
       problems(),
       // how it works, once at the bottom (3 Nov 2026, Shawn: no subtitles under titles)
-      learnable.length ? faint('Open its maker\'s app first if you have it. DeviceHub changes a few settings there and watches what the device is sent. It only listens.') : null,
+      learnable.length ? faint('Open its maker\'s app first if you have it. DeviceHub only listens.') : null,
       h('div', { class: 'actions', style: { marginTop: '12px' } }, button('Look again', loadDevices, { kind: 'ghost small', ic: 'refresh' }))),
     working.length ? card([h('h2', {}, 'Already working')],
-      h('p', { class: 'learn-works', style: { margin: '0 0 10px' } }, ['These have a driver, so there is nothing to learn. Change them on their own page: ', ...working.flatMap((d, i) => [i ? ', ' : '', h('a', { href: runningCopy(d)?.page || d.ready?.page || '#/setup', onclick: (e) => { e.preventDefault(); openPage(d); } }, nameOf(d))]), '.']),
+      h('p', { class: 'learn-works', style: { margin: '0 0 10px' } }, ['These already work. Open their page: ', ...working.flatMap((d, i) => [i ? ', ' : '', h('a', { href: runningCopy(d)?.page || d.ready?.page || '#/setup', onclick: (e) => { e.preventDefault(); openPage(d); } }, nameOf(d))]), '.']),
       h('details', { class: 'learn-other' }, h('summary', {}, 'A setting is missing on one of these?'),
         faint('DeviceHub records you changing it in the maker\'s app, sends the recordings to Shawn, and offers to add what it learned to the driver when you press Save (read-only until Turn on settings).'),
         ...working.map((d) => row(nameOf(d), null, button('Record a missing setting', () => missingFor(d), { kind: 'ghost small' }))))) : null,
@@ -534,7 +534,7 @@ function changeOf(it) {
     if (it.role === 'battery') return [{ value: vals[0], line: `Open the battery page in ${appName()} now. Then press Done.` }];
     if (it.role === 'charging') return [{ value: true, line: `Plug in its cable. When ${appName()} shows charging, press Done.` },
       { value: false, line: `Unplug its cable. When ${appName()} shows not charging, press Done.` }];
-    return [{ value: vals[0], line: `Set ${it.label} to ${show(vals[0])} in ${appName()} (or wait for the device to report it). Then press Done.` }, { value: vals[1], line: `Now set ${it.label} to ${show(vals[1])} in ${appName()}. Then press Done.` }];
+    return [{ value: vals[0], line: `Set ${it.label} to ${show(vals[0])} in ${appName()} then press Done.` }, { value: vals[1], line: `Now set ${it.label} to ${show(vals[1])} in ${appName()}. Then press Done.` }];
   }
   const [a, b] = vals;
   return [{ value: b, line: `Change ${it.label} from ${show(a)} to ${show(b)} in ${appName()} now. Then press Done.` },
@@ -1058,6 +1058,6 @@ export default {
       st.step !== 'pick' && st.step !== 'saved' && st.step !== 'other' && st.step !== 'auto' && st.server?.active ? h('div', { class: 'actions', style: { marginTop: '12px' } },
         button('Stop learning', () => run('quit', {}, () => { Object.assign(st, { step: 'pick', server: null, devices: null, plan: null, queue: null, change: null }); }), { kind: 'ghost small' })) : null,
       // what this page is for, once, at the bottom (11 Nov 2026 polish: it sat under the title)
-      st.step === 'pick' ? p('For a mouse, keyboard or headset DeviceHub cannot control yet: it learns the settings from the maker\'s app and makes a driver.', 'faint') : null);
+      st.step === 'pick' ? p('Adds a mouse, keyboard or headset that DeviceHub cannot control yet.', 'faint') : null);
   },
 };

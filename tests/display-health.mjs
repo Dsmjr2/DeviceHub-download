@@ -151,6 +151,10 @@ const old = pc.graphicsDriver(nv('2026-03-01'), NOW)[0];
 check(old.level === 'warn' && /new driver update ready/.test(old.line), `a driver over 6 months old warns (${old.line})`);
 check(pc.graphicsDriver(nv('2026-05-01'), NOW)[0].level === 'ok', 'under 6 months is fine');
 check(pc.graphicsDriver({ ...nv('2026-10-18'), driverUpdates: { nvidia: '622.05' } }, NOW)[0].level === 'warn', 'newer driver version available online warns');
+const rx = (name, amdVersion, latest) => pc.graphicsDriver({ video: [{ name, maker: 'Advanced Micro Devices, Inc.', version: '32.0.21025.1024', date: new Date(NOW - 20 * 86400000).toISOString().slice(0, 10) }], amdVersion, driverUpdates: latest ? { amd: latest } : undefined }, NOW)[0];
+check(rx('AMD Radeon RX 7800 XT', '26.10.1', '26.11.2').level === 'warn', 'AMD: a newer driver on amd.com warns');
+check(rx('AMD Radeon RX 7800 XT', '26.11.2', '26.11.2').level === 'ok' && /driver 26\.11\.2/.test(rx('AMD Radeon RX 7800 XT', '26.11.2', '26.11.2').line), 'AMD: the newest driver is fine, by its own number');
+check(rx('AMD Radeon RX 7800 XT', null, '26.11.2').level === 'ok' && rx('AMD Radeon RX 580', '24.9.1', '26.11.2').level === 'ok', 'AMD: no number read, or an older card on its own branch: not compared');
 check(pc.nvidiaNumber('32.0.15.6094') === '560.94' && pc.nvidiaNumber('32.0.16.2101') === '621.01' && pc.nvidiaNumber('x') === null, 'NVIDIA driver number from the Windows version');
 const amd = pc.graphicsDriver({ video: [{ name: 'AMD Radeon RX 7800 XT', maker: 'Advanced Micro Devices, Inc.', version: '32.0.12011.1036', date: '2026-09-01' }] }, NOW)[0];
 check(amd.level === 'ok' && amd.line.includes('is up to date') && amd.link.url.includes('amd.com'), 'AMD: its version and its official page');
@@ -217,7 +221,7 @@ check(pc.crashes({ events: { bugchecks: [], shutdowns: [], whea: [] } })[0].leve
 check(/needs administrator/.test([].concat(pc.crashes({ events: null, denied: ['events'] }))[0].line), 'a log that needs admin is said so');
 check(pc.bugcheckCode('0x00000124 (0x0, ...)') === 0x124 && pc.bugcheckCode(0) === null && pc.bugcheckCode(278) === 278, 'stop codes read');
 
-check(pc.restartPending({ restart: { cbs: true, wu: false } }).level === 'warn' && pc.restartPending({ restart: { cbs: false, wu: true } }).line === 'Windows Update installed an update that finishes on restart.', 'a pending update restart warns');
+check(pc.restartPending({ restart: { cbs: true, wu: false } }).level === 'warn' && pc.restartPending({ restart: { cbs: false, wu: true } }).line === 'A Windows update needs a restart to finish.', 'a pending update restart warns');
 check(pc.restartPending({ restart: { cbs: false, wu: false, files: 2 } }).level === 'ok', 'files an installer left for the next start: no restart asked (24 Oct 2026)');
 check(pc.restartPending({ restart: { cbs: false, wu: false } }).level === 'ok', 'nothing waiting: fine');
 

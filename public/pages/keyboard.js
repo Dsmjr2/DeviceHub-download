@@ -357,7 +357,7 @@ function viaGate(dev) {
     } catch (e) { gateNote.t = `Not done: ${e.message}`; }
     rerender();
   };
-  const line = v.needsTurnOn ? `Read-only: this keyboard is not on DeviceHub's list, so DeviceHub only reads it until you turn its settings on. ${v.turnOnLine}`
+  const line = v.needsTurnOn ? `Read-only for now. ${v.turnOnLine}`
     : `Read-only: ${failed.map(([g]) => g).join(', ')} (${failed[0][1].why}).`;
   return card([h('h2', {}, 'Settings')], h('div', { class: 'actions', style: { alignItems: 'center' } },
     button(v.needsTurnOn ? 'Turn on settings' : 'Check again', run, { kind: v.needsTurnOn ? 'primary small' : 'ghost small', ic: v.needsTurnOn ? 'plug' : 'search' }),
@@ -368,7 +368,7 @@ function viaGate(dev) {
 function noLayoutCard(dev, s) {
   const v = dev.adapter?.via;
   return card([h('h2', {}, 'Key mapping')],
-    h('p', { style: { margin: 0 } }, `This keyboard's key layout isn't published, so its keys can't be drawn or changed here. Its ${s.info.layers} layers${s.encoders ? ', knob' : ''}, macros and lights still work.`),
+    h('p', { style: { margin: 0 } }, `No key layout for this keyboard, so keys can't be changed. Its ${s.info.layers} layers${s.encoders ? ', knob' : ''}, macros and lights work.`),
     s.layout?.none ? h('p', { class: 'faint', style: { margin: '6px 0' } }, s.layout.none[0].toUpperCase() + s.layout.none.slice(1) + '.') : null,
     v?.vid && v?.pid ? viaFileNote(v.vid, v.pid, null) : null);
 }
@@ -385,7 +385,7 @@ export default {
     const lay = a.session?.layout;
     const head = topbar(a.title, h('div', { class: 'chips' }, undoButton(dev), statusPill(dev)));
     if ((dev.status !== 'connected' && !isAway(dev)) || !a.session) {
-      return h('div', {}, head, connectState(dev, 'Plug in its USB cable, press Connect. Close VIA and the maker\'s app first.'), viaHelp());
+      return h('div', {}, head, connectState(dev, 'Close VIA and the maker\'s app, plug in the cable, then press Connect.'), viaHelp());
     }
     const s = a.session;
     if (!s.keymap || s.layout?.none) {

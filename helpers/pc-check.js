@@ -78,6 +78,7 @@ function nvidiaNumber(v) {
   return /^\d{5}$/.test(d) ? `${d.slice(0, 3)}.${d.slice(3)}` : null;
 }
 const DRIVER_OLD_DAYS = 183;
+const NEW_RADEON = /\bRX\s*(5|6|7|9)\d{3}\b/i;
 // the makers' own updater apps (helpers/pc-check.ps1 and native-rs find them under Program Files)
 const DRIVER_APPS = {
   NVIDIA: { id: 'nvidia', name: 'NVIDIA App', exe: 'NVIDIA App.exe' },
@@ -89,16 +90,18 @@ function graphicsDriver(f, now = Date.now()) {
   const cards = (f.video || []).filter((v) => v.name && !/virtual|remote|parsec|mirage|dameware|meta|spacedesk|citrix/i.test(v.name));
   if (!cards.length) return result('gpu-driver', 'Graphics driver', 'info', 'No graphics card was read.');
   return cards.map((v) => {
-    if (/basic display|basic render/i.test(v.name)) return result('gpu-driver', 'Graphics driver', 'warn', "No graphics driver is installed: Windows uses its basic display driver.", null);
+    if (/basic display|basic render/i.test(v.name)) return result('gpu-driver', 'Graphics driver', 'warn', 'No graphics driver is installed.', null);
     const maker = DRIVER_PAGES.find(([re]) => re.test(`${v.maker} ${v.name}`));
     const isNv = maker?.[1] === 'NVIDIA';
-    const ver = isNv ? (f.nvidiaVersion || nvidiaNumber(v.version) || v.version) : v.version;
+    // AMD's newest driver is for RX 5000 cards and newer; older cards stay on their own older branch
+    const amdVer = maker?.[1] === 'AMD' && NEW_RADEON.test(v.name) && /^\d+\.\d+\.\d+$/.test(f.amdVersion || '') ? f.amdVersion : null;
+    const ver = isNv ? (f.nvidiaVersion || nvidiaNumber(v.version) || v.version) : amdVer || v.version;
     // the maker's own app when it is installed (POST /api/pc-check/open-app starts only that exe), else its driver page
     const app = maker && DRIVER_APPS[maker[1]];
     const link = app && f.driverApps?.[app.id] ? { text: `Open ${app.name}`, app: app.id } : maker ? { text: `${maker[1]} drivers`, url: maker[2] } : null;
     if (!v.date && !f.driverUpdates) return result('gpu-driver', 'Graphics driver', 'info', `${v.name}: driver ${ver}; its date is not known.`, link);
     const age = v.date ? Math.floor((now - Date.parse(`${v.date}T00:00:00Z`)) / DAY) : 0;
-    const latest = f.driverUpdates?.[v.name] || (isNv ? f.driverUpdates?.nvidia : null);
+    const latest = f.driverUpdates?.[v.name] || (isNv ? f.driverUpdates?.nvidia : amdVer ? f.driverUpdates?.amd : null);
     const isNewer = latest && ver && String(latest).localeCompare(String(ver), undefined, { numeric: true }) > 0;
     if (isNewer || age > DRIVER_OLD_DAYS) {
       return result('gpu-driver', 'Graphics driver', 'warn', `${v.name}: new driver update ready.`, link);
@@ -147,7 +150,7 @@ function cpuUpdates(f, now = Date.now()) {
     const label = cpu?.name || 'CPU';
     const csText = chipset?.version ? `chipset ${chipset.version}${chipsetDate ? ` (${day(chipsetDate)})` : ''}` : null;
     if (chipsetAge != null && chipsetAge > CPU_OLD_DAYS) {
-      out.push(result('cpu-driver', 'CPU', 'warn', `${label}${csText ? ` (${csText})` : ''}: chipset driver is over a year old; check for updates.`, cpuLink));
+      out.push(result('cpu-driver', 'CPU', 'warn', `${label}${csText ? ` (${csText})` : ''}: chipset driver is over a year old.`, cpuLink));
     } else if (chipsetDate) {
       out.push(result('cpu-driver', 'CPU', 'ok', `${label}: ${csText} — up to date.`, cpuLink));
     } else {
@@ -159,7 +162,7 @@ function cpuUpdates(f, now = Date.now()) {
     const biosAge = daysOld(bios?.date, now);
     const bText = `BIOS ${bios.version}${bios.date ? ` (${day(bios.date)})` : ''}`;
     if (biosAge != null && biosAge > CPU_OLD_DAYS) {
-      out.push(result('bios', 'BIOS', 'warn', `${bText}: over a year old; check for updates.`, biosLink));
+      out.push(result('bios', 'BIOS', 'warn', `${bText}: over a year old.`, biosLink));
     } else if (bios.date) {
       out.push(result('bios', 'BIOS', 'ok', `${bText} — up to date.`, biosLink));
     } else {
@@ -253,7 +256,7 @@ function bugcheckCode(x) {
 const codeWords = (c) => `0x${c.toString(16).toUpperCase()}${BUGCHECKS[c] ? `: ${BUGCHECKS[c]}` : ''}`;
 const dates = (list) => { const d = list.map((e) => shortDay(e.at)); return d.length > 4 ? `${d.slice(0, 4).join(', ')} and ${d.length - 4} more` : d.join(', '); };
 function crashes(f) {
-  if (!f.events) return result('crashes', 'Crashes', 'info', (f.denied || []).includes('events') ? "Reading Windows' system log needs administrator here, so crashes are not counted." : 'Windows did not answer for its system log.');
+  if (!f.events) return result('crashes', 'Crashes', 'info', (f.denied || []).includes('events') ? 'Crashes are not counted: the system log needs administrator.' : 'Windows did not answer for its system log.');
   const newest = (a) => [...a].sort((x, y) => Date.parse(y.at) - Date.parse(x.at));
   const bc = newest(f.events.bugchecks || []);
   // a power loss or a held power button (Kernel-Power 41 alone) is not counted (Shawn, 24 Oct 2026: not necessary)
@@ -274,7 +277,7 @@ function crashes(f) {
 function restartPending(f) {
   const r = f.restart;
   if (!r) return result('restart', 'Restart', 'info', 'Could not check if a restart is pending.');
-  if (r.wu) return result('restart', 'Restart', 'warn', 'Windows Update installed an update that finishes on restart.', { text: 'Windows Update', settings: 'windows-update' });
+  if (r.wu) return result('restart', 'Restart', 'warn', 'A Windows update needs a restart to finish.', { text: 'Windows Update', settings: 'windows-update' });
   if (r.cbs) return result('restart', 'Restart', 'warn', 'A Windows update needs a restart to finish.', { text: 'Windows Update', settings: 'windows-update' });
   return result('restart', 'Restart', 'ok', 'No restart is pending.');
 }
@@ -301,40 +304,79 @@ function powerPlan(f) {
   if (String(pw.overlay || '').toLowerCase() === BEST_OVERLAY) return null;   // Windows 11's power mode: Best performance
   const name = cur?.name || 'Balanced';
   const fast = fastPlan(t);
-  if (fast) return result('power-plan', 'Power plan', 'warn', `${name}: the CPU slows down to save power. ${fast.name} keeps it fast in games.`, { text: `Switch to ${fast.name}`, fix: 'power-plan' });
+  if (fast) return result('power-plan', 'Power plan', 'ok', `${name}. ${fast.name} is faster in games.`, { text: `Switch to ${fast.name}`, fix: 'power-plan' });
   // Windows 10 has no Power mode on a desktop: its Power Options instead (1 Nov 2026, a new-setup audit: the button
   // opened a page without the control)
   const build = Number(String(require('os').release()).split('.')[2]) || 0;
-  if (build && build < 22000) return result('power-plan', 'Power plan', 'warn', `${name}: pick a faster power plan (High performance) for games.`, { text: 'Power Options', settings: 'power-options' });
-  return result('power-plan', 'Power plan', 'warn', `${name}: set Power mode to Best performance for games.`, { text: 'Power mode', settings: 'power' });
+  if (build && build < 22000) return result('power-plan', 'Power plan', 'ok', `${name}. High performance is faster in games.`, { text: 'Power Options', settings: 'power-options' });
+  return result('power-plan', 'Power plan', 'ok', `${name}. Best performance is faster in games.`, { text: 'Power mode', settings: 'power' });
 }
 function gameMode(f) {
   if (f.tune?.gameMode !== 0) return null;   // missing = on (Windows' default)
-  return result('game-mode', 'Game Mode', 'warn', 'Off. Game Mode puts the game first and holds back Windows Update while you play.', { text: 'Game Mode', settings: 'game-mode' });
+  return result('game-mode', 'Game Mode', 'warn', 'Off. Turn it on for steadier fps.', { text: 'Game Mode', settings: 'game-mode' });
 }
 function backgroundRecording(f) {
   if (f.tune?.bgRecord !== 1) return null;
-  return result('bg-record', 'Background recording', 'warn', 'Xbox Game Bar continuously records gameplay in the background, which costs frames. Turn off "Record what happened".', { text: 'Captures', settings: 'captures' });
+  return result('bg-record', 'Background recording', 'warn', 'On, which costs fps. Turn off "Record what happened".', { text: 'Captures', settings: 'captures' });
 }
 function gpuScheduling(f) {
   if (f.tune?.hags !== 1) return null;   // 2 = on; missing = the card or Windows does not offer it
-  return result('gpu-scheduling', 'GPU scheduling', 'info', 'Hardware-accelerated GPU scheduling is off. On, it lowers latency on most cards (needs a restart).', { text: 'Graphics settings', settings: 'graphics' });
+  return result('gpu-scheduling', 'GPU scheduling', 'info', 'Off. Turning it on lowers latency on most cards.', { text: 'Graphics settings', settings: 'graphics' });
 }
 function windowedGames(f) {
   const t = f.tune;
   if (!t || !(t.windowsBuild >= 22621) || !/SwapEffectUpgradeEnable=0/i.test(t.dxGlobal || '')) return null;
-  return result('windowed-games', 'Windowed games', 'info', 'Optimizations for windowed games is off. On, borderless games get lower latency.', { text: 'Graphics settings', settings: 'graphics' });
+  return result('windowed-games', 'Windowed games', 'info', 'Off. Turning it on lowers latency in borderless games.', { text: 'Graphics settings', settings: 'graphics' });
 }
-// NVIDIA RTX 30, 40 and 50 cards use it; BAR1 of 256 MiB means it is off (nvidia-smi)
+// NVIDIA RTX 30, 40 and 50 cards use it; BAR1 of 256 MiB means it is off (nvidia-smi). AMD RX 5000 and newer and
+// Intel Arc cards: the largest memory range Windows gave the maker's cards (gpuBarMiB, cardBars below), 256 MiB or less = off
+const REBAR_CARDS = [
+  [/RTX\s*(30|40|50)\d0/i, (t) => t.bar1MiB, /^NVIDIA (GeForce )?/i],
+  [NEW_RADEON, (t) => t.gpuBarMiB?.['1002'], /^AMD /i],
+  [/\bArc(\(TM\))?\s+[AB]\d{3}/i, (t) => t.gpuBarMiB?.['8086'], /^Intel(\(R\))? /i],
+];
 function resizableBar(f) {
   const t = f.tune;
-  if (!t || t.bar1MiB == null || t.bar1MiB > 256) return null;
-  const card = (f.video || []).find((v) => /RTX\s*(30|40|50)\d0/i.test(v.name || ''));
-  if (!card) return null;
-  const [, url, maker] = BOARD_SUPPORT.find(([re]) => re.test(`${f.board?.maker || ''}`)) || [];
-  const legacy = t.firmware === 1 ? ' This PC starts in legacy (CSM) mode, which it cannot use: that needs the drive converted to GPT first (Windows\' MBR2GPT).' : '';
-  return result('rebar', 'Resizable BAR', 'warn', `Off for the ${card.name.replace(/^NVIDIA (GeForce )?/i, '')}. In the BIOS turn on Above 4G Decoding and Re-Size BAR (a BIOS update may add them); a few percent more fps in many games.${legacy}`, url ? { text: `${maker} BIOS updates`, url } : null);
+  if (!t) return null;
+  for (const [re, bar, strip] of REBAR_CARDS) {
+    const card = (f.video || []).find((v) => re.test(v.name || ''));
+    const mib = card ? bar(t) : null;
+    if (mib == null || mib > 256) continue;
+    const [, url, maker] = BOARD_SUPPORT.find(([r]) => r.test(`${f.board?.maker || ''}`)) || [];
+    const legacy = t.firmware === 1 ? ' This PC starts in legacy (CSM) mode, which has to change first.' : '';
+    return result('rebar', 'Resizable BAR', 'warn', `Off for the ${card.name.replace(strip, '')}. Turn on Above 4G Decoding and Re-Size BAR in the BIOS for more fps.${legacy}`, url ? { text: `${maker} BIOS updates`, url } : null);
+  }
+  return null;
 }
+// the largest memory range Windows gave each graphics maker's PCI devices, in MiB by vendor id: one read-only reg.exe
+// read of the devices' AllocConfig (a CM_RESOURCE_LIST: 20-byte descriptors from byte 20; type 3 = memory, 7 = large
+// memory whose length is shifted by its flags)
+function parseBars(text) {
+  const out = {};
+  let ven = null;
+  for (const line of String(text || '').split(/\r?\n/)) {
+    const k = /\\Enum\\PCI\\VEN_([0-9A-F]{4})&/i.exec(line);
+    if (k) { ven = k[1].toUpperCase(); continue; }
+    const m = /REG_RESOURCE_LIST\s+([0-9A-Fa-f]+)\s*$/.exec(line);
+    if (!m || !ven || !['1002', '8086'].includes(ven)) continue;
+    const b = Buffer.from(m[1], 'hex');
+    if (b.length < 20) continue;
+    const n = Math.min(b.readUInt32LE(16), Math.floor((b.length - 20) / 20));
+    for (let i = 0; i < n; i += 1) {
+      const o = 20 + 20 * i, type = b[o], flags = b.readUInt16LE(o + 2);
+      if (type !== 3 && type !== 7) continue;
+      let len = b.readUInt32LE(o + 12);
+      if (type === 7) len *= flags & 0x200 ? 2 ** 8 : flags & 0x400 ? 2 ** 16 : flags & 0x800 ? 2 ** 32 : 1;
+      out[ven] = Math.max(out[ven] || 0, Math.round(len / 1048576));
+    }
+  }
+  return out;
+}
+const regRead = (args) => new Promise((resolve) => execFile('reg', args, { windowsHide: true, timeout: 8000, maxBuffer: 8 << 20 }, (e, out) => resolve(String(out || ''))));
+const cardBars = () => regRead(['query', 'HKLM\\SYSTEM\\CurrentControlSet\\Enum\\PCI', '/s', '/v', 'AllocConfig']).then(parseBars);
+// AMD's own driver number (26.11.2), which its driver writes beside the card in the registry
+const amdInstalled = () => regRead(['query', 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}', '/s', '/v', 'RadeonSoftwareVersion'])
+  .then((t) => (/RadeonSoftwareVersion\s+REG_SZ\s+(\d+\.\d+\.\d+)/.exec(t) || [])[1] || null);
 // two or more sticks all on one memory channel: half the bandwidth (the board's manual names the dual-channel slots)
 const channelOf = (r) => {
   const m = /channel\s*([A-H])\b/i.exec(r.bank || '') || /channel\s*([A-H])/i.exec(r.slot || '') || /^(?:DIMM[_ ]?)?([A-H])\d$/i.exec(String(r.slot || '').trim());
@@ -345,7 +387,7 @@ function ramChannels(f) {
   if (sticks.length < 2) return null;
   const ch = sticks.map(channelOf);
   if (ch.some((c) => !c) || new Set(ch).size > 1) return null;
-  return result('ram-channels', 'RAM slots', 'warn', `All ${sticks.length} sticks are on channel ${ch[0]}, so the RAM runs single channel. Move half to the other channel's slots (the board's manual names them; usually A2 and B2).`);
+  return result('ram-channels', 'RAM slots', 'warn', `All ${sticks.length} sticks are on channel ${ch[0]}. Move half to the other channel's slots, usually A2 and B2.`);
 }
 function wifi(f) {
   const w = f.tune?.wifi;
@@ -354,11 +396,11 @@ function wifi(f) {
   const signal = parseInt(w.signal, 10);
   const on24 = /2\.4/.test(w.band || '') || (!w.band && parseInt(w.channel, 10) <= 14);
   if (on24 && w.fiveNearby && /802\.11(a|ac|ax|be)\b/i.test(w.radios || '')) {
-    out.push(result('wifi-band', 'Wi-Fi', 'warn', 'On 2.4 GHz. Your router also has 5 GHz here and this adapter can use it: faster, with steadier ping.', { text: 'Wi-Fi settings', settings: 'wifi' }));
+    out.push(result('wifi-band', 'Wi-Fi', 'warn', 'On 2.4 GHz. Your router has 5 GHz, which is faster.', { text: 'Wi-Fi settings', settings: 'wifi' }));
   }
-  if (signal > 0 && signal <= 50) out.push(result('wifi-signal', 'Wi-Fi signal', 'warn', `Weak (${signal}%). A cable, or the PC nearer the router, gives a steadier ping.`));
-  else if (w.rxMbps > 0 && w.rxMbps < 100 && !on24) out.push(result('wifi-speed', 'Wi-Fi speed', 'warn', `Link rate is only ${Math.round(w.rxMbps)} Mbps. Interference or a crowded channel can cause lag spikes in games.`, { text: 'Wi-Fi settings', settings: 'wifi' }));
-  if (f.tune.power?.wifiSaveAc > 0 && f.tune.battery === false) out.push(result('wifi-power', 'Wi-Fi power saving', 'info', 'On while plugged in. Set Wireless Adapter Settings to Maximum Performance (Power Options, advanced settings).', { text: 'Power Options', settings: 'power-options' }));
+  if (signal > 0 && signal <= 50) out.push(result('wifi-signal', 'Wi-Fi signal', 'warn', `Weak (${signal}%). Use a cable or move closer to the router.`));
+  else if (w.rxMbps > 0 && w.rxMbps < 100 && !on24) out.push(result('wifi-speed', 'Wi-Fi speed', 'warn', `Link rate is only ${Math.round(w.rxMbps)} Mbps, which can cause lag spikes.`, { text: 'Wi-Fi settings', settings: 'wifi' }));
+  if (f.tune.power?.wifiSaveAc > 0 && f.tune.battery === false) out.push(result('wifi-power', 'Wi-Fi power saving', 'info', 'On while plugged in. Set Wireless Adapter Settings to Maximum Performance.', { text: 'Power Options', settings: 'power-options' }));
   return out.length ? out : null;
 }
 function networkLatency(f) {
@@ -366,21 +408,21 @@ function networkLatency(f) {
   if (!l || l.gwMs == null) return null;
   const { gwMs, gwJitter, inMs, inJitter } = l;
   if (gwJitter >= 20 || gwMs > 35) {
-    return result('network-jitter', 'Network ping stability', 'warn', `Your Wi-Fi has ping spikes (takes ${Math.round(gwMs)}ms to reach your router, jumping by ±${gwJitter}ms). Usually caused by interference or Windows scanning for networks in the background.`);
+    return result('network-jitter', 'Network ping stability', 'warn', `Ping to your router jumps by ±${gwJitter}ms. Usually interference or Windows scanning for networks.`);
   }
   if (inMs != null && (inJitter >= 30 || inMs > 90)) {
-    return result('network-jitter', 'Network ping stability', 'info', `Your Wi-Fi is fast (${Math.round(gwMs)}ms to your router), but outside internet ping is higher (${Math.round(inMs)}ms). Any lag is coming from your internet provider or the game's servers, not your PC.`);
+    return result('network-jitter', 'Network ping stability', 'info', `Wi-Fi is fine. The ${Math.round(inMs)}ms ping comes from your internet provider or the game's servers.`);
   }
   return null;
 }
 function ethernet(f) {
   const slow = (f.tune?.wired || []).filter((a) => a.bps > 0 && a.bps < 1e9);
   if (!slow.length) return null;
-  return slow.map((a) => result('ethernet', 'Ethernet', 'warn', `${a.name} runs at ${Math.round(a.bps / 1e6)} Mbps. Gigabit ports drop to this with an old or damaged cable or router port: try another cable.`));
+  return slow.map((a) => result('ethernet', 'Ethernet', 'warn', `${a.name} runs at ${Math.round(a.bps / 1e6)} Mbps. Try another cable or router port.`));
 }
 function mouseAcceleration(f) {
   if (f.tune?.mouseAccel !== '1') return null;
-  return result('mouse-accel', 'Mouse', 'info', '"Enhance pointer precision" (acceleration) is on. Most players turn it off for the same aim at any speed.', { text: 'Mouse settings', settings: 'mouse' });
+  return result('mouse-accel', 'Mouse', 'info', 'On. Most players turn off "Enhance pointer precision".', { text: 'Mouse settings', settings: 'mouse' });
 }
 // a screen below its highest refresh rate (helpers/display.js refreshFlag; the Monitors page has the one-click fix)
 function refreshRate(f) {
@@ -471,6 +513,24 @@ function fetchLatestNvidiaDriver() {
   });
 }
 
+// AMD's newest driver: the installer link on AMD's own drivers page names it (amd-software-adrenalin-edition-26.11.2-...)
+let latestAmdCache = { at: 0, version: null };
+function fetchLatestAmdDriver() {
+  return new Promise((resolve) => {
+    const req = https.get('https://www.amd.com/en/support/download/drivers.html', { timeout: 8000, headers: { 'User-Agent': 'Mozilla/5.0' } }, (res) => {
+      let data = '';
+      res.on('data', (c) => { if (data.length < 4 << 20) data += c; });
+      res.on('end', () => {
+        const v = (/amd-software-adrenalin-edition-(\d+\.\d+\.\d+)-/.exec(data) || [])[1];
+        if (v) latestAmdCache = { at: Date.now(), version: v };
+        resolve(v || null);
+      });
+    });
+    req.on('error', () => resolve(null));
+    req.on('timeout', () => { req.destroy(); resolve(null); });
+  });
+}
+
 function runChecks(facts, now = Date.now(), checks = CHECKS) {
   const out = [];
   for (const c of checks) {
@@ -516,7 +576,7 @@ function openApp(id, { start = (p) => spawn(p, [], { cwd: path.dirname(p), detac
 // read again in the background when it is over a minute old; it is kept on disk, so it is there right after a restart;
 // server.js reads it once 30 s after DeviceHub starts; the NVIDIA latest-driver lookup never holds the check up.
 const DISK = require('./data-dir').dataFile('pc-check-cache.json');
-try { const d = JSON.parse(fs.readFileSync(DISK, 'utf8')); if (d?.value && Date.now() - d.at < 24 * 3600 * 1000) cache = { at: d.at, facts: null, value: d.value }; if (d?.nvidia?.version) latestNvidiaCache = d.nvidia; } catch {}
+try { const d = JSON.parse(fs.readFileSync(DISK, 'utf8')); if (d?.value && Date.now() - d.at < 24 * 3600 * 1000) cache = { at: d.at, facts: null, value: d.value }; if (d?.nvidia?.version) latestNvidiaCache = d.nvidia; if (d?.amd?.version) latestAmdCache = d.amd; } catch {}
 async function check(fresh = false, opts = {}) {
   if (!fresh && cache.value) {
     if (Date.now() - cache.at >= 60000 && !pending) readNow(opts).catch(() => {});
@@ -536,6 +596,15 @@ async function readNow({ screens = null } = {}) {
       if (Date.now() - latestNvidiaCache.at >= 6 * 3600 * 1000) fetchLatestNvidiaDriver().catch(() => {});
       if (nvLatest) facts.driverUpdates = { ...(facts.driverUpdates || {}), nvidia: nvLatest };
     }
+    // AMD and Intel cards: Resizable BAR and AMD's driver number from the registry; AMD's newest the same way as NVIDIA's
+    const names = (facts.video || []).map((v) => v.name || '');
+    const newRadeon = names.some((n) => NEW_RADEON.test(n));
+    if (facts.tune && (newRadeon || names.some((n) => REBAR_CARDS[2][0].test(n)))) facts.tune.gpuBarMiB = await cardBars().catch(() => ({}));
+    if (newRadeon) {
+      facts.amdVersion = await amdInstalled().catch(() => null);
+      if (Date.now() - latestAmdCache.at >= 6 * 3600 * 1000) fetchLatestAmdDriver().catch(() => {});
+      if (latestAmdCache.version && !facts.driverUpdates?.amd) facts.driverUpdates = { ...(facts.driverUpdates || {}), amd: latestAmdCache.version };
+    }
     const results = runChecks(facts);
     const latency = facts.tune?.latency || null;
     let band = facts.tune?.wifi?.band ? String(facts.tune.wifi.band).trim() : null;
@@ -552,11 +621,11 @@ async function readNow({ screens = null } = {}) {
     }
     const wifiInfo = facts.tune?.wifi ? { name: facts.tune.wifi.name, band, channel: facts.tune.wifi.channel, signal: facts.tune.wifi.signal, rxMbps: facts.tune.wifi.rxMbps, autoConfig: facts.tune.wifi.autoConfig } : null;
     cache = { at: Date.now(), facts, value: { at: new Date().toISOString(), results, summary: summary(results), latency, wifi: wifiInfo } };
-    try { writeAtomic(DISK, JSON.stringify({ at: cache.at, value: cache.value, nvidia: latestNvidiaCache })); } catch {}
+    try { writeAtomic(DISK, JSON.stringify({ at: cache.at, value: cache.value, nvidia: latestNvidiaCache, amd: latestAmdCache })); } catch {}
     return cache.value;
   })();
   try { return await pending; } finally { pending = null; }
 }
 
 module.exports = { check, openApp, openSettings, openUrl, CHECKS, PC_SETTINGS, PC_URLS, fix, _test: { gatherPs, appPath, DRIVER_APPS, runChecks, summary, diskSpace, driveHealth, graphicsDriver, cpuUpdates, CPU_OLD_DAYS, ramSpeed, deviceErrors, crashes, restartPending, nvidiaNumber, partSpeed, bugcheckCode,
-  powerPlan, gameMode, backgroundRecording, gpuScheduling, windowedGames, resizableBar, ramChannels, channelOf, wifi, ethernet, networkLatency, mouseAcceleration, refreshRate, fastPlan, PLAN } };
+  powerPlan, gameMode, backgroundRecording, gpuScheduling, windowedGames, resizableBar, parseBars, cardBars, amdInstalled, ramChannels, channelOf, wifi, ethernet, networkLatency, mouseAcceleration, refreshRate, fastPlan, PLAN } };

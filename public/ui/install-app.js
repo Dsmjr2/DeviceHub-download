@@ -23,7 +23,7 @@ export async function offerInstall() {
     await modal('Install DeviceHub', `This browser did not offer the install here. Use ${where}.`, [{ label: 'OK', value: true, kind: 'primary' }]);
     return;
   }
-  const go = await modal('Install DeviceHub', 'Its window then uses DeviceHub\'s theme in the title bar and opens on its own taskbar button.', [{ label: 'Not now', value: false, kind: 'ghost' }, { label: 'Install', value: true, kind: 'primary' }]);
+  const go = await modal('Install DeviceHub', 'DeviceHub gets its own window and taskbar button.', [{ label: 'Not now', value: false, kind: 'ghost' }, { label: 'Install', value: true, kind: 'primary' }]);
   if (!go) return;
   const e = deferred;
   deferred = null;

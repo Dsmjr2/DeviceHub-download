@@ -1,7 +1,7 @@
 {
-  "version": "1.83",
-  "commit": "534966582d1603e234c13b9057705308232a9674",
+  "version": "1.84",
+  "commit": "5604375ee5affe634af7900cf45046feee0ff264",
   "notes": [
-    "A start refused while Windows shuts down is not reported as a crash"
+    "PC check covers AMD cards, Power plan is green, shorter wording…"
   ]
 }

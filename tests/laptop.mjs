@@ -11,7 +11,7 @@ const fails = [];
 const ok = (c, m) => { if (!c) fails.push(m); };
 const src = (f) => fs.readFileSync(path.join(REAL, f), 'utf8');
 
-ok(/holds 91% .* 87 charge cycles\. Like new\./.test(healthLine({ health: 91, cycles: 87 })), healthLine({ health: 91, cycles: 87 }));
+ok(/Holds 91% .* 87 charge cycles\. Like new\./.test(healthLine({ health: 91, cycles: 87 })), healthLine({ health: 91, cycles: 87 }));
 ok(/Normal wear/.test(healthLine({ health: 84 })) && /runs out sooner/.test(healthLine({ health: 70 })) && /new battery/.test(healthLine({ health: 50 })), 'health in plain words');
 ok(/does not report/.test(healthLine({ health: null })) && /does not report/.test(healthLine(null)), 'no health reported: says so');
 ok(MODES.map((m) => m.value).join() === 'efficiency,balanced,performance', "Windows' three power modes");

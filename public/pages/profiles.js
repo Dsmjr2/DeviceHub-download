@@ -238,7 +238,7 @@ function gamePicker(p) {
 const startNew = () => { ui.adding = { step: 'name', name: '', error: '' }; ui.focusNew = true; ui.note = {}; rerender(); };
 function autoPanel() {
   const on = !!auto.settings.autoSwitch;
-  return card(null, row('Switch profiles when games start', 'Automatically activates a game\'s profile when it launches and switches back when it closes.',
+  return card(null, row('Switch profiles when games start', 'Uses a game\'s profile while the game runs.',
     toggle({ value: on, label: 'Switch profiles when games start', onCommit: async (v) => { await saveSettings({ autoSwitch: v }); rerender(); } })));
 }
 

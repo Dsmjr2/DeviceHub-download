@@ -53,9 +53,9 @@ export function gamingCard(redraw) {
   if (!st) return card(head, h('p', { class: 'faint' }, 'Reading…'));
   if (!st.ok) return card(head, h('p', { class: 'faint' }, `Not read: ${st.why}`));
   return card(head,
-    row('Gaming mode', 'Best performance, no sleep, Wi-Fi scans paused and instant replay on, in one click. Off puts each back as it was.',
+    row('Gaming mode', 'Best performance, no sleep, Wi-Fi scans paused and instant replay on. Off undoes it.',
       toggle({ value: st.on, label: 'Gaming mode', disabled: busy, onCommit: (v) => setOn(v, redraw) })),
-    row('While a game runs', 'Turns itself on when a game starts, and off 20 s after it ends. One you turn on yourself stays on.',
+    row('While a game runs', 'Turns on when a game starts, and off 20 s after it ends.',
       toggle({ value: !!st.auto, label: 'Gaming mode while a game runs', onCommit: (v) => setAuto(v, redraw) })),
     st.on && st.byGame ? h('p', { class: 'faint', style: { margin: '2px 0 4px' } }, `On because ${st.byGame} is running.`) : null,
     ...(st.on ? st.steps || [] : st.last || []).map(line),

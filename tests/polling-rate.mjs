@@ -33,10 +33,10 @@ for (const hz of [125, 250, 500, 1000, 2000, 4000, 8000]) {
 const paused = rateOf(reports(1000, 5000, { pauses: [[1000, 400], [3000, 800]] }));
 ok(Math.abs(paused.hz - 1000) < 30 && paused.movingMs < 4000, `pauses longer than ${PAUSE_MS} ms are left out (${paused.hz.toFixed(0)} Hz over ${paused.movingMs.toFixed(0)} ms)`);
 const shawn8k = verdict(rateOf(reports(2400, 5000)), 8000);
-ok(shawn8k.kind === 'limit' && /About 2400 Hz/.test(shawn8k.line) && /can't confirm 8000 Hz/.test(shawn8k.line) && /not a fault/.test(shawn8k.line), `Shawn's 8K reading (2400): as high as a browser counts, not a fault (${shawn8k.line})`);
+ok(shawn8k.kind === 'limit' && /About 2400 Hz/.test(shawn8k.line) && /8000 Hz can't be confirmed/.test(shawn8k.line) && /Nothing is wrong/.test(shawn8k.line), `Shawn's 8K reading (2400): as high as a browser counts, not a fault (${shawn8k.line})`);
 ok(verdict(rateOf(reports(2000, 5000)), 2000).kind === 'match', 'at 2000 Hz the browser still confirms it');
 const halved = verdict(rateOf(reports(600, 5000)), 8000);
-ok(halved.kind === 'low' && /about 600 Hz/.test(halved.line) && /set to 8000 Hz/.test(halved.line) && /not a hub/.test(halved.line) && /try the test at 1000 Hz/.test(halved.line), `half the rate: low, with what to try (${halved.line})`);
+ok(halved.kind === 'low' && /about 600 of 8000 Hz/.test(halved.line) && /back of the PC/.test(halved.line) && /try the test at 1000 Hz/.test(halved.line), `half the rate: low, with what to try (${halved.line})`);
 ok(!/try the test at 1000/.test(verdict(rateOf(reports(500, 5000)), 1000).line) && !/try the test at 1000/.test(verdict(rateOf(reports(900, 5000)), 2000).line), 'the browser note is only above 2000 Hz');
 const uneven = rateOf(reports(1000, 5000, { jitter: 0.95 }).filter((_, i) => i % 7 !== 0 || i % 3 === 0));
 ok(/uneven/.test(verdict({ ...uneven, steady: 0.4 }, 1000).line), 'an uneven reading says so');

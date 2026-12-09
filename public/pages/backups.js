@@ -296,7 +296,7 @@ function setupAsk(c) {
       p.notConnected.length ? h('div', { class: 'bk-sub' }, `Not connected, skipped: ${p.notConnected.join(', ')}.`) : null,
       notHere.length ? h('div', { class: 'bk-sub' }, `Start ${notHere.length === 1 ? 'this game' : 'these games'} once on this PC, then load again: ${notHere.join(', ')}.`) : null,
       // (9 Nov 2026, security audit run-2) an added device is a driver: program code that runs on this PC once loaded
-      x.myDevices?.length ? h('div', { class: 'bk-sub' }, `Its ${plural(x.myDevices.length, 'added device')} (${x.myDevices.map((d) => d.name).filter(Boolean).slice(0, 4).join(', ')}) ${x.myDevices.length === 1 ? 'is a driver' : 'are drivers'}: program code that runs on this PC after DeviceHub restarts. Load it only if you made this file yourself.`) : null,
+      x.myDevices?.length ? h('div', { class: 'bk-sub' }, `Its ${plural(x.myDevices.length, 'added device')} (${x.myDevices.map((d) => d.name).filter(Boolean).slice(0, 4).join(', ')}) ${x.myDevices.length === 1 ? 'is a driver' : 'are drivers'}: code that runs on this PC. Load it only if you made this file yourself.`) : null,
       h('div', { class: 'bk-sub' }, 'Added devices and pictures are kept.')],
     'Yes, load it', yesSetup);
   if (!count) box.querySelector('.actions button')?.setAttribute('disabled', '');
@@ -428,7 +428,7 @@ export default {
       h('div', { class: 'bk-top' }, setupCard()),
       // a new PC with no devices and no backups yet: said, not an empty grid (1 Nov 2026, a new-setup audit)
       files === null ? h('div', { class: 'faint' }, 'Reading…') : cards.length ? h('div', { class: 'grid three top bk-grid' }, ...cards)
-        : h('div', { class: 'feed-empty' }, 'No backups yet. One is saved by itself before DeviceHub changes a device setting.'),
+        : h('div', { class: 'feed-empty' }, 'No backups yet. One is saved before each change.'),
       // once at the bottom (9 Nov 2026: it sat under the title; owner rule, a title stands alone)
       files?.length ? h('p', { class: 'faint', style: { margin: '16px 0 0' } }, 'A copy is saved before every change.') : null);
   },

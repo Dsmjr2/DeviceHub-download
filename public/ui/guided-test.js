@@ -137,7 +137,7 @@ export function guidedTest(d, { after = () => null, redraw = () => {} } = {}) {
     const step = total - st.left.length + 1;
     if (s.stage === 'idle' && step === 1) {
       return box.replaceChildren(h('div', { class: 'works-invite' },
-        h('p', {}, h('b', {}, 'Test it with me. '), `DeviceHub changes each setting for a moment, asks if you noticed, then puts it back. ${total} setting${total === 1 ? '' : 's'}, about a minute. It helps the next person with a ${d.adapter?.title || kind}.`),
+        h('p', {}, h('b', {}, 'Test it with me. '), `DeviceHub changes each setting for a moment, asks if you noticed, then puts it back. ${total} setting${total === 1 ? '' : 's'}, about a minute.`),
         row(button('Start', () => set({ stage: 'ready' }), { kind: 'primary small' }))));
     }
     const to = testValue(x, devices[id]?.values?.[x.key]);

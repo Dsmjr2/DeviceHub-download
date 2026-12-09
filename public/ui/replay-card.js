@@ -75,8 +75,8 @@ function captureHotkey(redraw) {
     e.preventDefault(); e.stopPropagation();
     if (e.key === 'Escape') { end(); note = null; redraw(); return; }
     const key = keyFromCode(e.code);
-    if (!key) { note = 'That key cannot be a hotkey: use F1-F24, or Ctrl or Alt with a letter or digit. Try again, or Esc.'; redraw(); return; }
-    if (/^OBS_KEY_[A-Z0-9]$/.test(key) && !e.ctrlKey && !e.altKey) { note = 'A letter or digit needs Ctrl or Alt with it, so typing in a game does not save a clip. Try again, or Esc.'; redraw(); return; }
+    if (!key) { note = 'Use F1-F24, or Ctrl or Alt with a letter or number. Esc cancels.'; redraw(); return; }
+    if (/^OBS_KEY_[A-Z0-9]$/.test(key) && !e.ctrlKey && !e.altKey) { note = 'Add Ctrl or Alt to a letter or number. Esc cancels.'; redraw(); return; }
     end();
     post('/api/replay', { hotkey: { control: e.ctrlKey, alt: e.altKey, shift: e.shiftKey, key } }, redraw);
   };
@@ -99,14 +99,14 @@ export function replayCard(redraw) {
   }
   // installed, never opened: OBS's first start is the person's (it asks its own question); then turn instant replay on
   if (st.firstRun) {
-    return card(head, row('First, open OBS once', 'OBS makes its settings the first time it opens, and asks one question (pick "only for recording" or just close it). Close OBS after, then turn instant replay on here.',
+    return card(head, row('First, open OBS once', 'Open OBS once, close its question, close OBS, then turn instant replay on here.',
       button('Open OBS', () => post('/api/replay/open-obs', {}, redraw), { kind: 'primary small' })),
     note ? h('p', { class: 'faint', style: { margin: '6px 0 0' } }, note) : null);
   }
   const hk = st.hotkey ? st.hotkeyLabel : null;
   const keep = `${hk ? `${hk} or the button` : 'The button'} keeps the last ${lengthLabel(st.seconds)}.`;
   const now = st.phase === 'recording' ? `Recording ${st.game === 'your PC' ? 'your PC' : `in ${st.game}`}. ${keep}`
-    : !st.on ? 'Off.' : st.when === 'always' ? 'Starting…' : 'Waiting for a game. OBS starts by itself, hidden, and closes after.';
+    : !st.on ? 'Off.' : st.when === 'always' ? 'Starting…' : 'Waiting for a game. OBS runs hidden while you play.';
   const set = (b) => post('/api/replay', b, redraw);
   if (!isDemo() && Date.now() - runningAt > 30000) loadRunning(redraw);
   const mine = st.games || [];
@@ -115,7 +115,7 @@ export function replayCard(redraw) {
   return card(head,
     row('Instant replay', st.when === 'always' ? 'Records whatever is on screen in the background.' : 'Records game moments automatically while a game runs.',
       toggle({ value: st.on, label: 'Instant replay', onCommit: (v) => set({ on: v }) })),
-    row('Length', 'How far back each clip saves, and its max memory use. Longer clips need a lower resolution or 30 fps.', pick('Replay length', st.seconds, st.lengths.map((s) => ({ value: s, label: lengthOption(s, st.memoryMB?.[s]) })), (v) => set({ seconds: Number(v) }))),
+    row('Length', 'How far back a clip goes. Longer clips use more memory.', pick('Replay length', st.seconds, st.lengths.map((s) => ({ value: s, label: lengthOption(s, st.memoryMB?.[s]) })), (v) => set({ seconds: Number(v) }))),
     row('Hotkey', capturing ? 'Listening…' : hk ? 'Saves a clip, even inside the game.' : 'Off: only the button saves a clip.',
       h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } },
         hk ? pill(hk) : null,
@@ -125,7 +125,7 @@ export function replayCard(redraw) {
     // the same keys used by another program that is running (NVIDIA, AMD, Steam) or held in Windows (3 Nov 2026)
     ...(st.keyWarnings || []).map((w) => h('p', { class: 'faint', style: { margin: '-4px 0 6px', color: 'var(--warn, #e0a040)' } }, w)),
     // games DeviceHub's game folders miss: the person's own, picked from what has a window now
-    row('Games', mine.length ? null : 'Found in Steam, Riot, Epic, Xbox and Battle.net folders. Add one it misses while it runs.',
+    row('Games', mine.length ? null : 'Steam, Riot, Epic, Xbox and Battle.net games are found. Add any other while it runs.',
       h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', justifyContent: 'flex-end' } },
         ...mine.map((g) => button(`${g.name} ×`, () => set({ removeGame: g.exe }), { kind: 'ghost small', title: `Stop treating ${g.exe} as a game` })),
         addable.length ? dropdown({ options: addable.map((p) => ({ value: p.exe, label: (p.title || p.exe).slice(0, 40) })), value: null, placeholder: 'Add a game', label: 'Add a game',
@@ -139,7 +139,7 @@ export function replayCard(redraw) {
     row('Your mic', 'Your voice in clips (game sound is always in).', toggle({ value: st.mic, label: 'Your mic in clips', onCommit: (v) => set({ mic: v }) })),
     row('Clips', st.folder, button('Open', () => post('/api/replay/folder', {}, redraw), { kind: 'ghost small' })),
     // the folder's cap: the oldest clips go to the Recycle Bin past it (3 Nov 2026)
-    row('Keep clips up to', `${st.clips ? `${st.clips.count} clip${st.clips.count === 1 ? '' : 's'}, ${gbLabel(st.clips.bytes)} now. ` : ''}${st.maxGB ? 'The oldest go to the Recycle Bin past it.' : 'Nothing is ever removed.'}`,
+    row('Keep clips up to', `${st.clips ? `${st.clips.count} clip${st.clips.count === 1 ? '' : 's'}, ${gbLabel(st.clips.bytes)} now. ` : ''}${st.maxGB ? 'Past this size, the oldest go to the Recycle Bin.' : 'Nothing is ever removed.'}`,
       pick('Keep clips up to', st.maxGB, (st.caps || [0, 5, 10, 20, 50]).map((c) => ({ value: c, label: c ? `${c} GB` : 'No limit' })), (v) => set({ maxGB: Number(v) }))),
     // Record last <length> (3 Nov 2026, Shawn: "a button in it that says Record Last * and then whatever length of time
     // someone picks"): the same as the hotkey; there is something to keep only while it records
@@ -147,7 +147,7 @@ export function replayCard(redraw) {
       h('span', { class: 'faint', style: { flex: '1' } }, now),
       st.on ? button(recordLabel(st.seconds), () => post('/api/replay/save', {}, redraw),
         { kind: 'primary small', disabled: st.phase !== 'recording', title: st.phase === 'recording' ? `Keeps it in your clips folder${hk ? ` (${hk} does the same)` : ''}` : 'Works while a game runs' }) : null),
-    st.phase === 'recording' ? h('p', { class: 'faint', style: { margin: '6px 0 0' } }, 'Changing the length, hotkey, quality, frame rate or size now restarts OBS: a few seconds are not kept.') : null,
+    st.phase === 'recording' ? h('p', { class: 'faint', style: { margin: '6px 0 0' } }, 'Changing a setting now restarts OBS and loses a few seconds.') : null,
     st.lastClip ? h('p', { class: 'faint', style: { margin: '6px 0 0' } }, `Last clip: ${st.lastClip.file.split(/[\\/]/).pop()}`) : null,
     st.error ? h('p', { class: 'faint', style: { margin: '6px 0 0' } }, `Last try: ${st.error}`) : null,
     st.lengthNote ? h('p', { class: 'faint', style: { margin: '6px 0 0' } }, st.lengthNote) : null,

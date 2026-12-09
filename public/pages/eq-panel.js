@@ -184,7 +184,7 @@ function eqCard(redraw) {
   if (ui.target !== 'headset') return card([...head, h('span', { class: 'spacer' }), pick], speakerSection(ui.target, rerender, ui.eq));
   return card([...head, h('span', { class: 'spacer' }), pick],
     // in the card, not beside its title (3 Nov 2026, Shawn: no labels around titles)
-    APO() || ui.eq.icueRunning ? null : h('p', { class: 'faint', style: { margin: '0 0 8px' } }, 'iCUE is closed. This equalizer runs through iCUE.'),
+    APO() || ui.eq.icueRunning ? null : h('p', { class: 'faint', style: { margin: '0 0 8px' } }, 'Open iCUE to use this equalizer.'),
     // Equalizer APO installed but not switched on for the headset's sound devices (a new driver gives new ones)
     ui.eq.notOn?.length ? h('div', { class: 'eq-off' }, icon('shield'),
       h('span', { class: 'grow' }, `Not on for ${[...new Set(ui.eq.notOn.map((d) => d.name))].join(' and ')} yet. Turn it on, tick ${ui.eq.notOn.length > 1 ? 'them' : 'it'}, click OK, restart.`),

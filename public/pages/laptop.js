@@ -70,7 +70,7 @@ const hours = (m) => (m == null ? null : m >= 60 ? `${Math.floor(m / 60)} h ${m 
 export function healthLine(b) {
   if (!b || b.health == null) return 'Windows does not report its health.';
   const age = b.health >= 90 ? 'Like new.' : b.health >= 80 ? 'Normal wear.' : b.health >= 60 ? 'Worn: it runs out sooner than it did.' : 'Very worn: think about a new battery.';
-  return `It holds ${b.health}% of the charge it held when new.${b.cycles ? ` ${b.cycles} charge cycles.` : ''} ${age}`;
+  return `Holds ${b.health}% of its original charge.${b.cycles ? ` ${b.cycles} charge cycles.` : ''} ${age}`;
 }
 
 // what the battery is doing, in a word, and the time to full or empty from its own watts (3 Nov 2026: the card showed
@@ -102,7 +102,7 @@ function powerCard(info) {
     // the three-way switch under its words, full width (3 Nov 2026: beside them it squeezed the words into a column)
     Object.assign(row('Windows power mode', 'Settings > System > Power. Best performance is faster and warmer.',
       segmented({ value: info.powerMode, options: MODES, disabled: st.busy || !['efficiency', 'balanced', 'performance'].includes(info.powerMode), onCommit: setMode })), { className: 'srow stack' }),
-    info.powerMode === 'other' ? h('p', { class: 'faint', style: { margin: '6px 0 0' } }, 'Your laptop maker has set its own power mode, so this switch is not available.') : null,
+    info.powerMode === 'other' ? h('p', { class: 'faint', style: { margin: '6px 0 0' } }, 'Your laptop maker controls the power mode.') : null,
     st.note ? h('p', { class: 'faint', style: { margin: '6px 0 0' } }, st.note) : null,
     ...powerRows(rerender));
 }

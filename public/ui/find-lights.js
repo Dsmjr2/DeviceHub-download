@@ -104,7 +104,7 @@ function testStep(o) {
   const empty = s.zones.filter((z) => !z.leds).length, past = s.zones.filter((z) => z.notInTest).length;
   return h('div', {},
     h('p', { style: { margin: '4px 0 2px', fontWeight: 600 } }, 'What lit up?'),
-    h('p', { class: 'faint', style: { fontSize: '12.5px', margin: '0 0 4px' } }, `Each part of ${s.name} now has its own color. Name each one you see; leave it empty if nothing lit.`),
+    h('p', { class: 'faint', style: { fontSize: '12.5px', margin: '0 0 4px' } }, `Each part of ${s.name} now has its own color. Name the ones you see.`),
     ...tested.map((z, n) => colorAnswer(z, n)),
     empty ? line(`${empty} zone${empty === 1 ? '' : 's'} without lights skipped.`) : null,
     past ? line(`${past} more zone${past === 1 ? '' : 's'} skipped.`) : null,

@@ -38,7 +38,7 @@ export function shareAsk(redraw) {
   if (said && st?.choice !== null) return h('p', { class: 'faint' }, said);
   if (!st || st.owner || st.choice !== null) return null;
   return h('div', { class: 'learn-check', role: 'group', 'aria-label': 'Share drivers that work' },
-    h('p', {}, h('b', {}, 'Share it once it works? '), 'Then the next person with this device gets it with nothing to learn. Only the driver goes, never anything personal.'),
+    h('p', {}, h('b', {}, 'Share it once it works? '), 'The next person with this device skips learning. Nothing personal is sent.'),
     h('div', { class: 'actions' },
       button(busy ? 'Saving…' : 'Share drivers that work', () => answer(true, redraw), { kind: 'primary small', disabled: busy }),
       button('No thanks', () => answer(false, redraw), { kind: 'ghost small', disabled: busy })),

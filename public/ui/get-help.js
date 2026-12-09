@@ -78,7 +78,7 @@ export function getHelp(key, deviceId = () => key, { label = 'Get help', request
       const j = await post('/api/help/send', { token: s.r.token });
       if (j.line && (j.sent || j.queued)) return set({ stage: 'sent', msg: j.line, good: !!j.sent });
       if (j.error) return set({ stage: 'shown', msg: j.error });
-      set({ stage: 'shown', r: { ...s.r, canSend: false }, msg: `It could not go to Shawn directly${j.why ? ` (${j.why})` : ''}. You can open it on GitHub instead.` });
+      set({ stage: 'shown', r: { ...s.r, canSend: false }, msg: `Not sent to Shawn${j.why ? ` (${j.why})` : ''}. Open it on GitHub instead.` });
     } catch (e) { set({ stage: 'shown', msg: `Not sent: ${e.message}` }); }
   };
   const close = () => set({ stage: 'closed', r: null, msg: '' });

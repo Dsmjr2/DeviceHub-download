@@ -17,7 +17,7 @@ const desk = (power, more = {}) => ({ tune: { battery: false, power: { plans, ov
 check(pc.powerPlan(desk({ active: PLAN.high })) === null, 'High performance already: nothing shown');
 check(pc.powerPlan(desk({ active: PLAN.balanced, overlay: 'ded574b5-45a0-4f42-8737-46345c09c238' })) === null, 'Balanced with Best performance mode: nothing shown');
 const bal = pc.powerPlan(desk({ active: PLAN.balanced }));
-check(bal?.level === 'warn' && bal.link?.fix === 'power-plan' && /High performance/.test(bal.link.text), 'Balanced on a desktop: Switch to High performance');
+check(bal?.level === 'ok' && bal.line === 'Balanced. High performance is faster in games.' && bal.link?.fix === 'power-plan' && /High performance/.test(bal.link.text), 'Balanced on a desktop: Switch to High performance');
 check(pc.powerPlan({ tune: { battery: true, power: { plans, active: PLAN.balanced } } }) === null, 'a laptop: not shown');
 check(pc.powerPlan({ tune: { power: { plans, active: PLAN.balanced } } }) === null, 'battery not known: not shown');
 const noHigh = pc.powerPlan({ tune: { battery: false, power: { plans: [plans[0]], active: PLAN.balanced } } });
@@ -57,6 +57,17 @@ const rb = pc.resizableBar({ ...rtx, tune: { bar1MiB: 256, firmware: 2 } });
 check(rb?.level === 'warn' && /RTX 3060/.test(rb.line) && /Above 4G/.test(rb.line) && rb.link?.url && !/legacy/.test(rb.line), 'ReBAR off on an RTX 3060: the BIOS steps and the board maker');
 check(/legacy/.test(pc.resizableBar({ ...rtx, tune: { bar1MiB: 256, firmware: 1 } }).line), 'legacy boot named');
 check(pc.resizableBar({ video: [{ name: 'NVIDIA GeForce GTX 1080' }], tune: { bar1MiB: 256 } }) === null, 'a card without it: nothing');
+// AMD and Intel cards: the largest memory range Windows gave the card (this PC's own AllocConfig bytes, an RTX 4070 with it on)
+const amd = { video: [{ name: 'AMD Radeon RX 7800 XT' }], board: { maker: 'ASUSTeK COMPUTER INC.' } };
+const ra = pc.resizableBar({ ...amd, tune: { gpuBarMiB: { 1002: 256 } } });
+check(ra?.level === 'warn' && /^Off for the Radeon RX 7800 XT\./.test(ra.line), 'ReBAR off on a Radeon RX 7800 XT');
+check(pc.resizableBar({ ...amd, tune: { gpuBarMiB: { 1002: 16384 } } }) === null && pc.resizableBar({ ...amd, tune: {} }) === null, 'Radeon: on or not read, nothing');
+check(pc.resizableBar({ video: [{ name: 'AMD Radeon RX 580' }], tune: { gpuBarMiB: { 1002: 256 } } }) === null && pc.resizableBar({ video: [{ name: 'AMD Radeon(TM) Graphics' }], tune: { gpuBarMiB: { 1002: 256 } } }) === null, 'an older Radeon or built-in graphics: nothing');
+check(pc.resizableBar({ video: [{ name: 'Intel(R) Arc(TM) A770 Graphics' }], tune: { gpuBarMiB: { 8086: 256 } } })?.level === 'warn' && pc.resizableBar({ video: [{ name: 'Intel(R) Arc(TM) Graphics' }], tune: { gpuBarMiB: { 8086: 256 } } }) === null, 'Intel Arc card: shown; built-in Arc graphics: nothing');
+const ALLOC = '010000000500000009000000010001000900000003018000000000fb00000000000000010000000081010000010000000000000000000000000000000701840200000000780000000000000400000000810100000100000001000000000000000000000003018400000000007c000000000000020000000081010000010000000300000000000000000000000101310100e0000000000000800000000000000081010000010000000500000000000000000000000201030000000100e6ffffff0000000000000000';
+const REG = (ven) => String.raw`HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Enum\PCI\VEN_${ven}&DEV_2786&SUBSYS_1&REV_A1\4&1&0&0019\Control`+ `\r\n    AllocConfig    REG_RESOURCE_LIST    ${ALLOC}\r\n`;
+check(pc.parseBars(REG('1002'))['1002'] === 16384, 'a 16 GB range read from AllocConfig (large memory, length shifted)');
+check(Object.keys(pc.parseBars(REG('10DE'))).length === 0 && Object.keys(pc.parseBars('garbage AllocConfig    REG_RESOURCE_LIST    zz')).length === 0, 'other makers and garbage: nothing');
 check(pc.resizableBar({ ...rtx, tune: {} }) === null, 'not read: nothing');
 
 // RAM channels

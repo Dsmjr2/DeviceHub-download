@@ -50,12 +50,12 @@ function genericCard(a, redraw) {
     const pct = devices.headset?.battery?.percent;
     return card([h('h2', {}, 'Bluetooth headset'), pct != null ? h('span', { class: 'pill' }, `Battery ${pct}%`) : null],
       h('p', { class: 'faint', style: { margin: '0' } }, pct != null
-        ? 'Sound, mic and the equalizer below work now, and the battery is the level Windows shows. Over Bluetooth, Windows passes on nothing else, so headset settings need its USB dongle or cable.'
-        : 'Sound, mic and the equalizer below work now. Over Bluetooth, Windows passes on sound only, so battery and headset settings need its USB dongle or cable.'));
+        ? 'Sound, mic and EQ work. Headset settings need its USB dongle or cable.'
+        : 'Sound, mic and EQ work. Battery and settings need its USB dongle or cable.'));
   }
   if (isJack(g.usb)) {
     return card([h('h2', {}, 'Wired headset')],
-      h('p', { class: 'faint', style: { margin: '0' } }, 'Sound, mic and the equalizer below work now. Wired headphones on the PC\'s sound jack have no battery or lights to read.'));
+      h('p', { class: 'faint', style: { margin: '0' } }, 'Sound, mic and EQ work. Wired headphones have no battery or lights.'));
   }
   const vid = /VID_([0-9A-F]{4})/i.exec(g.usb || '')?.[1]?.toLowerCase(), pid = /PID_([0-9A-F]{4})/i.exec(g.usb || '')?.[1]?.toLowerCase();
   const u = { id: `${vid}:${pid}`, vid, name: g.device, brand: brandForUsb(vid) };
@@ -65,7 +65,7 @@ function genericCard(a, redraw) {
   return card([h('h2', {}, 'Lights & battery')],
     own
       ? h('p', { style: { margin: '0 0 10px' } }, `Battery${own.battery?.percent != null ? ` (${own.battery.percent}%)` : ''} and headset settings are on the ${own.adapter.title} page.`)
-      : h('p', { class: 'faint', style: { margin: '0 0 10px' } }, 'Sound, mic and the equalizer below work now. Use Learn a device (or Copy prompt for AI) to add battery or lights for this model.'),
+      : h('p', { class: 'faint', style: { margin: '0 0 10px' } }, 'Sound, mic and EQ work. Use Learn a device to add battery or lights.'),
     h('div', { class: 'actions' },
       own ? button(`Open ${own.adapter.title}`, () => { location.hash = `#/${own.id}`; }, { kind: 'primary small' }) : null,
       button('Learn a device', () => { location.hash = '#/learn'; }, { kind: own ? 'ghost small' : 'small' }),

@@ -14,7 +14,7 @@ import { toast, modal } from '../ui/overlay.js';
 // lights); other programs stay and are named at the end; one unticked box empties Equalizer APO's DeviceHub settings
 async function uninstall() {
   const eq = h('input', { type: 'checkbox' });
-  const yes = await modal('Uninstall DeviceHub?', h('div', {}, h('p', {}, 'Backups, settings and added drivers move to Documents\\DeviceHub backups. Windows may ask once, to remove the parts DeviceHub set up as administrator.'),
+  const yes = await modal('Uninstall DeviceHub?', h('div', {}, h('p', {}, 'Backups and settings move to Documents\\DeviceHub backups. Windows may ask once.'),
     h('label', {}, eq, ' Also clear DeviceHub\'s sound settings from Equalizer APO')),
     [{ label: 'Cancel', value: false, kind: 'ghost' }, { label: 'Uninstall', value: true, kind: 'primary' }]);
   if (!yes) return;
@@ -152,7 +152,7 @@ function syncRows() {
     oneDriveRow(),
     // battery care (helpers/battery-care.mjs): the wireless devices' lights down on a low battery, back once they charge
     // (27 Oct 2026, Shawn) Windows' sound and mic move to the headset when it turns on (helpers/headset-sound.mjs); on unless off
-    row('Headset sound', 'Switch sound and mic to the headset when it turns on or its cable is plugged in.', toggle({ value: opts?.headsetSoundSwitch !== false, label: 'Switch sound and mic to the headset', onCommit: (on) => setOpt('headsetSoundSwitch', on) })),
+    row('Headset sound', 'Use the headset for sound and mic when it turns on.', toggle({ value: opts?.headsetSoundSwitch !== false, label: 'Switch sound and mic to the headset', onCommit: (on) => setOpt('headsetSoundSwitch', on) })),
     row('Save device battery', 'Dims lights and lowers polling rate at 20% until charged.', toggle({ value: opts?.batteryCare !== false, label: 'Save device battery', onCommit: (on) => setOpt('batteryCare', on) })),
     // only a PC with a battery has anything to save (a desktop always runs at full speed)
     powerSt && !pw.hasBattery ? null : row('Battery saver', powerText, toggle({ value: opts?.batterySaver !== false, label: 'Battery saver', onCommit: (on) => setOpt('batterySaver', on) })),
@@ -248,7 +248,7 @@ function selfRow() {
   // a release from before then has no number, and the row reads as it did
   const have = s.current ? ` (you have ${s.current})` : '';
   const ready = s.versionName ? `DeviceHub ${s.versionName} is ready${have}.` : null;
-  let text = s.checking && selfBar ? selfBar.el : !self || s.checking ? 'Checking…' : !s.git && !s.zip ? 'Not set up for this copy.' : s.keyMissing ? 'Updates are refused: the publisher\'s key is missing on this PC, so no update can be trusted. Install DeviceHub again to get it back.' : s.error ? `Couldn't check: ${s.error}` : s.blocked ? `${ready ? `${ready.slice(0, -1)}, but` : 'A new version is ready, but'} ${lowerFirst(s.blocked)}` : s.behind ? (ready || (s.zip ? `Ready: ${s.latest}` : `${s.behind} new change${s.behind === 1 ? '' : 's'}: ${s.latest}`)) : s.skipped ? 'The newest version did not start here, so this one stays. A fix will show here.' : `Up to date${s.current ? ` (DeviceHub ${s.current})` : ''}.`;
+  let text = s.checking && selfBar ? selfBar.el : !self || s.checking ? 'Checking…' : !s.git && !s.zip ? 'Not set up for this copy.' : s.keyMissing ? 'Updates are refused: the publisher\'s key is missing on this PC. Install DeviceHub again to get it back.' : s.error ? `Couldn't check: ${s.error}` : s.blocked ? `${ready ? `${ready.slice(0, -1)}, but` : 'A new version is ready, but'} ${lowerFirst(s.blocked)}` : s.behind ? (ready || (s.zip ? `Ready: ${s.latest}` : `${s.behind} new change${s.behind === 1 ? '' : 's'}: ${s.latest}`)) : s.skipped ? 'The newest version did not start, so this one stays.' : `Up to date${s.current ? ` (DeviceHub ${s.current})` : ''}.`;
   if (typeof text === 'string' && s.behind && s.notes?.length) text = h('div', {}, text, h('ul', { class: 'whats-new' }, ...s.notes.map((x) => h('li', {}, x))));
   // while it looks or updates, the bar has the whole row (no button beside it: on a narrow window the two did not fit
   // and ran off the card, 22 Oct 2026)

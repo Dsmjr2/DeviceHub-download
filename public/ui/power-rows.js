@@ -81,7 +81,7 @@ function grid(redraw) {
   return h('div', { class: 'srow stack' },
     h('div', { class: 'srow-text' }, h('div', { class: 'srow-title' }, 'Screen and sleep'),
       h('div', { class: 'srow-desc' }, s.modernStandby
-        ? 'The same as Windows\' plan settings. On this laptop the display turning off puts it into standby, even with sleep on Never: to keep it awake, set Turn off the display to Never too.'
+        ? 'On this laptop the screen turning off also sleeps it. Set both to Never to keep it awake.'
         : 'The same as Windows\' plan settings.')),
     h('div', { class: 'power-grid', role: 'group', 'aria-label': 'Screen and sleep' },
       h('span'), h('div', { class: 'pg-head' }, 'On battery'), h('div', { class: 'pg-head' }, 'Plugged in'),
