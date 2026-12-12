@@ -230,7 +230,7 @@ helpers/onedrive-setup.mjs the opt-in OneDrive copy of this PC's setup, and the 
 helpers/get-help.mjs      Get help: a short report, personal data taken out, a pre-filled GitHub issue opened on click
 helpers/auto-report.mjs   problem reports that send themselves from other PCs to the relay (never from the owner's PC)
 helpers/update-notice.mjs  a new version is ready: one check 2 min after start, the window asks Update or Later (never the owner's PC)
-helpers/self-update.js     Settings > Update: a git copy pulls (fast-forward), a zip copy installs the signed release; nothing updates by itself
+helpers/self-update.js     Settings > Update: a git copy pulls (fast-forward), a zip copy installs the signed release, exactly the version Update named, its staged files checked against the signed list right before they run; nothing updates by itself
 helpers/learn-apps.mjs     Learn without typing: the maker's app (installed, running), the tick-list (app files > brand sheet > usual list)
 helpers/learn-wizard.mjs   Learn a device: USB recordings -> driver.json (settings, readings, a second USB id), read-only toward the device (public/pages/learn.js)
 helpers/declarative-driver.mjs   driver.json drivers (docs/DRIVER-FORMAT.md): checked, then run with the device.mjs contract

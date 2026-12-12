@@ -1227,12 +1227,15 @@ async function api(req, res, url) {
     try {
       // Update anyway (23 Oct 2026): over files changed on this PC, a copy of each kept first (self-update.js)
       const body = await readBody(req).catch(() => ({}));
-      const r = await su.update({ overwrite: body?.overwrite === true });
+      // only what Update sends: Update anyway, and the version the person was shown (self-update.js installs no other)
+      const extra = Object.keys(body || {}).filter((k) => k !== 'overwrite' && k !== 'version');
+      if (extra.length) return send(res, 400, { error: `not an update request (${extra[0].slice(0, 40)})` });
+      const r = await su.update({ overwrite: body?.overwrite === true, version: body?.version ?? null });
       send(res, 200, r);
       // a copy installed from the zip: the new version's installer is already running; it quits and restarts DeviceHub
       afterSelfUpdate(r);
       return;
-    } catch (e) { return send(res, 400, { error: e.message }); }
+    } catch (e) { return send(res, 400, { error: `${e.step ? `Stopped at "${e.step}": ` : ''}${e.message}${e.current ? `. Still on DeviceHub ${e.current}.` : ''}`, step: e.step, current: e.current }); }
   }
   // Updates (helpers/updates.js): versions, the vendors' newest, and their own updaters. DeviceHub never flashes.
   if (url.pathname === '/api/updates' && req.method === 'GET') return send(res, 200, await updates.status(url.searchParams.has('force')));

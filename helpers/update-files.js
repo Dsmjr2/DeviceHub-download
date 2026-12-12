@@ -95,4 +95,28 @@ async function stage({ manifest, root, dest, fetchRaw = fetchRawDefault, onProgr
   return { downloaded: done, bytes: got, kept };
 }
 
-module.exports = { stage, parseManifest, safePath, MAX_FILES, MAX_BYTES };
+// The staged new version, checked against the signed list once more right before it is run (12 Dec 2026): it sits in
+// TEMP, where any program on the PC could have swapped a file since it was downloaded and checked. Every listed file
+// must be there with its SHA-256, and nothing that is not listed. The device helper may be this copy's own (stage keeps
+// it when it was built from the same sources). Throws with the first file that is wrong.
+function verifyStaged({ manifest, dest, root }) {
+  const listed = new Set(Object.keys(manifest.files).map((p) => p.replace(/\\/g, '/').toLowerCase()));
+  const walk = (dir, rel) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isSymbolicLink()) throw new Error(`${r} in the new version is a link, which is not allowed`);
+      if (e.isDirectory()) walk(path.join(dir, e.name), r);
+      else if (!listed.has(r.toLowerCase())) throw new Error(`${r} in the new version is not in the signed list`);
+    }
+  };
+  walk(dest, '');
+  for (const [p, f] of Object.entries(manifest.files)) {
+    let buf; try { buf = fs.readFileSync(path.join(dest, p)); } catch { throw new Error(`${p} is missing from the new version`); }
+    if (sha(buf) === f.h) continue;
+    if (p === 'helpers/bin/DeviceHubHelper.exe' && root) { try { if (buf.equals(fs.readFileSync(path.join(root, p)))) continue; } catch {} }
+    throw new Error(`${p} in the new version does not match the signed list`);
+  }
+  return Object.keys(manifest.files).length;
+}
+
+module.exports = { stage, verifyStaged, parseManifest, safePath, MAX_FILES, MAX_BYTES };

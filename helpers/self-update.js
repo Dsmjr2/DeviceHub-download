@@ -131,17 +131,28 @@ async function zipStatus() {
 }
 // How far an update has got (21 Oct 2026, for Settings' loading bar): the step in words and, while downloading, a
 // percentage (null = a step whose length is not known). GET /api/self-update/progress.
-let progress = null;
-const step = (text, pct = null) => { progress = { text, pct, at: Date.now() }; };
+// n, of: which of the update's named steps it is (12 Dec 2026: "Step 2 of 5", and the step an update stopped at)
+let progress = null, flow = null;
+const FLOWS = {
+  zip: [/^(Looking|Checking) for the new version|^Keeping a copy/, /^Downloading|^Checking what changed|^Putting the new version together/, /^Checking the download|^Unpacking/, /^Checking the new version|^Checking the files/, /^Installing/],
+  git: [/^(Looking|Checking) for the new version/, /^Getting the new changes|^Keeping|^Bringing them together/, /^Checking the new version/, /^Restarting/],
+};
+const step = (text, pct = null) => {
+  const steps = FLOWS[flow] || null;
+  const i = steps ? steps.findIndex((re) => re.test(text)) : /^(Looking|Checking) for the new version/.test(text) ? 0 : -1;
+  progress = { text, pct, at: Date.now(), ...(i >= 0 ? { n: i + 1, ...(steps ? { of: steps.length } : {}) } : {}) };
+};
 const getProgress = () => progress;
 // a program run without stopping DeviceHub meanwhile (spawnSync held the whole server, the loading bar too)
 const runAsync = (cmd, args, opts) => new Promise((resolve) => execFile(cmd, args, { encoding: 'utf8', windowsHide: true, maxBuffer: 8 << 20, ...opts }, (e, stdout, stderr) => resolve({ status: e ? (typeof e.code === 'number' ? e.code : 1) : 0, stdout, stderr })));
 
-async function zipUpdate({ overwrite = false } = {}) {
+const DIFFERENT = 'a different version came out since you looked; press Check to see it, then Update';
+async function zipUpdate({ overwrite = false, version = null } = {}) {
   step('Checking for the new version');
   const own = mine(), rel = await releaseInfo();
   if (!own) throw new Error('this copy does not know its version');
   if (!(rel.commit !== own.commit && rel.builtAt > own.builtAt)) return { updated: false };
+  if (version && rel.commit !== version) throw new Error(DIFFERENT);
   const changed = changedFiles();
   if (changed.length && !overwrite) throw new Error(blockedText(changed));
   let kept = null;
@@ -150,24 +161,29 @@ async function zipUpdate({ overwrite = false } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'devicehub-update-'));
   const zip = path.join(dir, 'DeviceHub-setup.zip');
   const ps = (cmd, ms) => runAsync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', cmd], { timeout: ms });
-  let src = path.join(dir, 'DeviceHub'), small = null, whole = null;
+  let src = path.join(dir, 'DeviceHub'), small = null, whole = null, manifest = null;
+  // the signed file list: what changed, and the check of the staged files right before they are run (installFrom)
+  if (rel.files) { try { manifest = await fileList(rel); } catch (e) { whole = e.message; } }
   // only the changed files when the release lists them (helpers/update-files.js); else, or if that fails, the whole zip
-  if (rel.files && rel.appCommit) {
-    try { small = await changedOnly(rel, src); }
+  if (manifest && rel.appCommit) {
+    try { small = await changedOnly(manifest, src); }
     catch (e) { small = null; whole = e.message; fs.rmSync(src, { recursive: true, force: true }); }
   }
   if (!small) await wholeZip(rel, zip, dir, src, ps);
-  return { ...(await installFrom(src, dir, rel, kept, small)), ...(whole ? { whole } : {}) };
+  return { ...(await installFrom(src, dir, rel, kept, small, manifest)), ...(whole ? { whole } : {}) };
 }
-// the signed file list, then only the files that changed (helpers/update-files.js)
-async function changedOnly(rel, dest) {
+async function fileList(rel) {
   const crypto = require('crypto'), uf = require('./update-files');
-  step('Checking what changed');
   const r = await fetch(RELEASE + 'DeviceHub-files.json.gz', { signal: AbortSignal.timeout(60000) });
   if (!r.ok) throw new Error(`the file list answered ${r.status}`);
   const gz = Buffer.from(await r.arrayBuffer());
   if (gz.length !== rel.files.size || crypto.createHash('sha256').update(gz).digest('hex') !== rel.files.sha256) throw new Error('the file list fails its checksum');
-  const manifest = uf.parseManifest(gz);
+  return uf.parseManifest(gz);
+}
+// the signed file list, then only the files that changed (helpers/update-files.js)
+async function changedOnly(manifest, dest) {
+  const uf = require('./update-files');
+  step('Checking what changed');
   return uf.stage({ manifest, root: ROOT, dest, onProgress: (n, of) => step(of ? `Downloading ${of} changed file${of === 1 ? '' : 's'}` : 'Putting the new version together', of ? Math.round((n / of) * 100) : null) });
 }
 async function wholeZip(rel, zip, dir, src, ps) {
@@ -187,8 +203,16 @@ async function wholeZip(rel, zip, dir, src, ps) {
   const x = await ps(`Expand-Archive -LiteralPath ${psQuote(zip)} -DestinationPath ${psQuote(dir)} -Force`, 5 * 60 * 1000);
   if (x.status !== 0 || !fs.existsSync(path.join(src, 'helpers', 'install.ps1'))) throw new Error('the download could not be unpacked; nothing changed');
 }
-async function installFrom(src, dir, rel, kept, small) {
+async function installFrom(src, dir, rel, kept, small, manifest = null) {
   if (!fs.existsSync(path.join(src, 'helpers', 'install.ps1'))) throw new Error('the new version is missing its installer; nothing changed');
+  // every staged file against the signed list, right before anything in it is run (update-files.js verifyStaged)
+  const sure = () => {
+    if (!manifest) return;
+    try { require('./update-files').verifyStaged({ manifest, dest: src, root: ROOT }); }
+    catch (e) { throw new Error(`${e.message}; nothing changed`); }
+  };
+  step('Checking the files');
+  sure();
   // the new version checks itself before it is installed
   step('Checking the new version');
   const check = path.join(src, 'tests', 'check.mjs');
@@ -196,6 +220,7 @@ async function installFrom(src, dir, rel, kept, small) {
     const c = await runAsync(process.execPath, [check], { cwd: src, timeout: 120000 });
     if (c.status !== 0) throw new Error('the new version failed its checks; kept this one');
   }
+  sure();   // again: its own checks ran for a while
   // its installer replaces this copy (it quits this DeviceHub first and starts the new one); run on its own, outside
   // this folder, with no new shortcuts.
   const { spawn } = require('child_process');
@@ -285,8 +310,10 @@ async function statusNow() {
 // one at a time: a second Update while one runs is refused
 function update(opts = {}) {
   if (running) return Promise.reject(new Error('an update is already running'));
+  flow = null;
   step('Looking for the new version');
-  running = updateSteps(opts).catch((e) => { progress = null; throw e; }).finally(() => { running = null; });
+  // a failed update says which step it stopped at; this copy is unchanged (every step before the install undoes itself)
+  running = updateSteps(opts).catch((e) => { const at = progress?.text; progress = null; throw Object.assign(e, { step: at, current: ownVersion() }); }).finally(() => { running = null; });
   return running;
 }
 async function updateSteps(opts = {}) {
@@ -294,6 +321,14 @@ async function updateSteps(opts = {}) {
   const recent = last.value && !last.value.error && Date.now() - last.at < FRESH_MS;
   const s = recent ? last.value : await status();
   last = { at: 0, value: null };   // an update is never planned from the same answer twice
+  flow = s.zip ? 'zip' : 'git';
+  // exactly the version the person was shown (12 Dec 2026): Update names it, and a published copy installs no other.
+  // A newer one that came out since is shown first (Check), never installed unseen.
+  if (opts.version != null && !fullCommit(opts.version)) throw new Error('that is not a version; press Check, then Update');
+  if ((s.zip || s.shared) && s.behind && !s.error) {
+    if (!opts.version) throw new Error('no version was picked; press Check, then Update');
+    if (s.version !== opts.version) throw new Error(DIFFERENT);
+  }
   if (s.zip) return zipUpdate(opts);
   if (!s.git) throw new Error('this copy of DeviceHub is not connected to GitHub');
   if (s.error) throw new Error(s.error);
@@ -403,4 +438,4 @@ function confirm(log) {
   return true;
 }
 
-module.exports = { status, update, updating, confirm, getProgress, releaseInfo, cleanDownloads, _test: { mergeUpdate, crashedHere, changedFiles, keepChanged, blockedText, verifyRelease, ownVersion, named, fullCommit } };
+module.exports = { status, update, updating, confirm, getProgress, releaseInfo, cleanDownloads, _test: { zipUpdate, installFrom, fileList, mergeUpdate, crashedHere, changedFiles, keepChanged, blockedText, verifyRelease, ownVersion, named, fullCommit } };

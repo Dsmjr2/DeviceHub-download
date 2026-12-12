@@ -1,7 +1,7 @@
 {
-  "version": "1.84",
-  "commit": "5604375ee5affe634af7900cf45046feee0ff264",
+  "version": "1.85",
+  "commit": "47e7b6a2d7fcf67bc921ea7fe8d2547fa14a682e",
   "notes": [
-    "PC check covers AMD cards, Power plan is green, shorter wording…"
+    "Update installs exactly the version shown, re-checks its files…"
   ]
 }

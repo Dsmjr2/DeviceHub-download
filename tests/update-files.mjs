@@ -90,5 +90,37 @@ const noThird = { ...signed }; delete noThird.signature3;
 ok(!su._test.verifyRelease(noThird, pem), 'a file list without its signature is refused');
 ok(su._test.verifyRelease(signRelease(base, privateKey), pem), 'a release without a file list still verifies');
 
+
+// The staged version is checked against the signed list again right before it is run (12 Dec 2026)
+{
+  const dest = tmp(), here = tmp();
+  const files = { 'a.js': Buffer.from('a'), 'helpers/install.ps1': Buffer.from('install'), 'helpers/bin/DeviceHubHelper.exe': Buffer.from('MZ signed build') };
+  const list = { commit: COMMIT, files: Object.fromEntries(Object.entries(files).map(([p, b]) => [p, entry(b)])) };
+  for (const [p, b] of Object.entries(files)) put(dest, p, b);
+  const bad = (what) => { try { uf.verifyStaged({ manifest: list, dest, root: here }); return null; } catch (e) { return e.message; } };
+  ok(uf.verifyStaged({ manifest: list, dest, root: here }) === 3, 'a staged version that matches the signed list passes');
+  put(dest, 'a.js', Buffer.from('swapped'));
+  ok(/a\.js .*does not match the signed list/.test(bad() || ''), 'a file swapped after the download is refused');
+  put(dest, 'a.js', files['a.js']); put(dest, 'helpers/extra.js', Buffer.from('x'));
+  ok(/helpers\/extra\.js .*not in the signed list/.test(bad() || ''), 'a file added to the staged version is refused');
+  fs.rmSync(path.join(dest, 'helpers/extra.js')); fs.rmSync(path.join(dest, 'helpers/install.ps1'));
+  ok(/install\.ps1 is missing/.test(bad() || ''), 'a file missing from the staged version is refused');
+  put(dest, 'helpers/install.ps1', files['helpers/install.ps1']);
+  put(dest, 'helpers/bin/DeviceHubHelper.exe', Buffer.from('MZ built here')); 
+  ok(/DeviceHubHelper\.exe .*does not match/.test(bad() || ''), 'a helper that is neither the signed one nor this copy\'s own is refused');
+  put(here, 'helpers/bin/DeviceHubHelper.exe', Buffer.from('MZ built here'));
+  ok(bad() === null, 'this copy\'s own helper is accepted (kept when built from the same sources)');
+  const src = fs.readFileSync(new URL('../helpers/self-update.js', import.meta.url), 'utf8');
+  ok((src.match(/\bsure\(\);/g) || []).length === 2 && src.indexOf('sure();   // again') < src.indexOf("path.join(src, 'helpers', 'install.ps1')), '-Target'"), 'the staged files are checked before the new version\'s checks and again before its installer');
+}
+// Update installs exactly the version the person was shown (12 Dec 2026)
+{
+  const src = fs.readFileSync(new URL('../helpers/self-update.js', import.meta.url), 'utf8');
+  ok(/if \(!opts\.version\) throw/.test(src) && /if \(s\.version !== opts\.version\) throw new Error\(DIFFERENT\)/.test(src) && /if \(version && rel\.commit !== version\) throw new Error\(DIFFERENT\)/.test(src), 'a published copy refuses an Update without the shown version, or for another one');
+  const server = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  ok(/filter\(\(k\) => k !== 'overwrite' && k !== 'version'\)/.test(server) && /Stopped at/.test(server), 'the update request takes only overwrite and version, and a failure names its step');
+  let msg = null; try { await su.update({ version: 'main' }); } catch (e) { msg = e; }
+  ok(msg && (/not a version/.test(msg.message) || msg.step), `a version that is not a full commit is refused, with the step it stopped at (${msg?.message})`);
+}
 console.log(failed ? `${failed} failed` : 'update-files: all passed');
 process.exit(failed ? 1 : 0);

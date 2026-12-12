@@ -545,7 +545,7 @@ if (!DEMO) {
     const body = n.notes?.length ? h('div', {}, h('p', {}, n.text), h('p', { class: 'muted' }, "What's new:"), h('ul', { class: 'whats-new' }, ...n.notes.map((x) => h('li', {}, x)))) : n.text;
     const go = await modal('Update ready', body, [{ label: 'Later', value: false, kind: 'ghost' }, { label: 'Update', value: true, kind: 'primary' }]);
     // a zip copy with changed files: the text promises a copy of them, so Update asks for that (15 Nov 2026 bug hunt)
-    if (go) { location.hash = '#/settings'; (await import('./pages/settings.js')).runSelfUpdate({ overwrite: !!n.blocked }); }
+    if (go) { location.hash = '#/settings'; (await import('./pages/settings.js')).runSelfUpdate({ overwrite: !!n.blocked, version: n.version || undefined }); }
   };
   onEvent('hello', (x) => ask(x.notice));
   onEvent('notice', (x) => ask(x.notice));

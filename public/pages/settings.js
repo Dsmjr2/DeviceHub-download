@@ -80,7 +80,8 @@ const SHARES = [
   [/^Getting the new changes/, 10, 62],
   [/^Keeping the changes/, 62, 68],
   [/^Bringing them together/, 68, 76],
-  [/^Checking the new version/, 82, 92],
+  [/^Checking the files/, 82, 84],
+  [/^Checking the new version/, 84, 92],
   [/^(Installing|Restarting)/, 92, 99],
 ];
 let selfStep = null, stepTimer = null;
@@ -89,7 +90,7 @@ function showStep(p) {
   const share = SHARES.find(([re]) => re.test(p.text)) || [null, selfBar?.value || 0, 95];
   let [, a, b] = share;
   if (p.pct != null) { a += ((b - a) * p.pct) / 100; b = Math.min(share[2], a + 2); }
-  selfBar?.step(p.text, a, b);
+  selfBar?.step(p.n && p.of ? `Step ${p.n} of ${p.of} · ${p.text}` : p.text, a, b);
 }
 function watchSteps() {
   clearInterval(stepTimer);
@@ -113,13 +114,13 @@ async function reloadWhenRestarted(before) {
   }
 }
 // also the update pop-up's Update (public/app.js)
-export async function runSelfUpdate({ overwrite = false } = {}) {
+export async function runSelfUpdate({ overwrite = false, version = self?.version } = {}) {
   let before = null;
   try { before = (await (await fetch('/api/version', { cache: 'no-store' })).json()).version; } catch {}
   selfBusy = true; selfBar?.stop(); selfBar = smoothBar(); rerender();
   showStep({ text: 'Checking…', pct: null }); watchSteps();
   try {
-    const r = await env.api('/api/self-update', overwrite ? { overwrite: true } : {});
+    const r = await env.api('/api/self-update', { ...(overwrite ? { overwrite: true } : {}), ...(version ? { version } : {}) });
     if (r.installing) toast('Updating DeviceHub', 'busy', { detail: `Restarting soon.${r.kept ? ` Your changed file${self?.blockedFiles?.length === 1 ? ' is' : 's are'} in ${r.kept}.` : ''}`, ms: 30000 });
     else if (r.updated) toast('Updating DeviceHub', 'busy', { detail: `${r.count} new change${r.count === 1 ? '' : 's'}. Restarting…`, ms: 8000 });
     else { toast('Already up to date', 'good'); selfBusy = false; selfBar?.stop(); selfBar = null; loadSelf(); }

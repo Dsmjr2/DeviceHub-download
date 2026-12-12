@@ -39,7 +39,7 @@ check(notice({ owner: false, status: { ...zip, versionName: '1.5', notes: [1, ''
   check(!/130000 - performance\.now\(\)/.test(app), 'the window asks at once, not after 130 s');
   // (15 Nov 2026 bug hunt) a zip copy with changed files: the pop-up promises "Update keeps a copy", so its Update must
   // ask for exactly that (it was refused every time and only Settings' own button worked)
-  check(/runSelfUpdate\(\{ overwrite: !!n\.blocked \}\)/.test(app), 'the pop-up\'s Update keeps a copy of changed files, as its text says');
+  check(/runSelfUpdate\(\{ overwrite: !!n\.blocked, version: n\.version \|\| undefined \}\)/.test(app), 'the pop-up\'s Update keeps a copy of changed files, as its text says, and names the version it showed');
 }
 
 const { nextVersion, notesFrom, shortLine, plan, readPublished } = await import('../helpers/release-notes.mjs');
