@@ -31,9 +31,9 @@ public static class AudioDefault {
   [ComImport, Guid("f8679f50-850a-41cf-9c72-430f290290c8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
   interface IPolicyConfig {
     [PreserveSig] int GetMixFormat(string id, IntPtr f);
-    [PreserveSig] int GetDeviceFormat(string id, int d, IntPtr f);
+    [PreserveSig] int GetDeviceFormat([MarshalAs(UnmanagedType.LPWStr)] string id, int d, IntPtr f);
     [PreserveSig] int ResetDeviceFormat(string id);
-    [PreserveSig] int SetDeviceFormat(string id, IntPtr a, IntPtr b);
+    [PreserveSig] int SetDeviceFormat([MarshalAs(UnmanagedType.LPWStr)] string id, IntPtr a, IntPtr b);
     [PreserveSig] int GetProcessingPeriod(string id, int d, IntPtr a, IntPtr b);
     [PreserveSig] int SetProcessingPeriod(string id, IntPtr p);
     [PreserveSig] int GetShareMode(string id, IntPtr m);
@@ -135,6 +135,37 @@ public static class AudioDefault {
   }
 
   // Makes one endpoint the default for all three roles, then reads the default back.
+  // A speaker's format in Windows (Sound > Advanced: channels, rate, bits), and setting it (14 Dec 2026: the HS80's
+  // cable comes up through Corsair's driver as 7.1 at 96 kHz, its receiver as stereo at 48 kHz). As the Rust helper.
+  static IPolicyConfig Policy() { return (IPolicyConfig)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("870af99c-171d-4f9e-af0d-e63df40c2bc9"))); }
+  public static Dictionary<string, object> Format(string id) {
+    IntPtr box = Marshal.AllocCoTaskMem(IntPtr.Size);
+    try {
+      Marshal.WriteIntPtr(box, IntPtr.Zero);
+      int hr = Policy().GetDeviceFormat(id, 0, box);
+      if (hr != 0) throw new Exception("could not read the speaker's format (0x" + hr.ToString("X8") + ")");
+      IntPtr f = Marshal.ReadIntPtr(box);
+      if (f == IntPtr.Zero) return null;
+      try { return new Dictionary<string, object> { { "channels", (int)(ushort)Marshal.ReadInt16(f, 2) }, { "rate", Marshal.ReadInt32(f, 4) }, { "bits", (int)(ushort)Marshal.ReadInt16(f, 14) } }; }
+      finally { Marshal.FreeCoTaskMem(f); }
+    } finally { Marshal.FreeCoTaskMem(box); }
+  }
+  static IntPtr Wave(int ch, int rate, int bits, bool isFloat) {
+    IntPtr m = Marshal.AllocCoTaskMem(40); int block = ch * bits / 8;
+    Marshal.WriteInt16(m, 0, unchecked((short)0xFFFE)); Marshal.WriteInt16(m, 2, (short)ch); Marshal.WriteInt32(m, 4, rate);
+    Marshal.WriteInt32(m, 8, rate * block); Marshal.WriteInt16(m, 12, (short)block); Marshal.WriteInt16(m, 14, (short)bits);
+    Marshal.WriteInt16(m, 16, 22); Marshal.WriteInt16(m, 18, (short)bits); Marshal.WriteInt32(m, 20, ch == 2 ? 0x3 : 0x63F);
+    Marshal.Copy(new Guid(isFloat ? "00000003-0000-0010-8000-00aa00389b71" : "00000001-0000-0010-8000-00aa00389b71").ToByteArray(), 0, IntPtr.Add(m, 24), 16);
+    return m;
+  }
+  public static Dictionary<string, object> SetFormat(string id, int ch, int rate, int bits) {
+    if (!((ch == 2 || ch == 8) && (rate == 44100 || rate == 48000 || rate == 96000) && (bits == 16 || bits == 24))) throw new Exception("unsupported format");
+    IntPtr a = Wave(ch, rate, bits, false), b = Wave(ch, rate, 32, true);
+    try { int hr = Policy().SetDeviceFormat(id, a, b); if (hr != 0) throw new Exception("Windows refused the format (0x" + hr.ToString("X8") + ")"); }
+    finally { Marshal.FreeCoTaskMem(a); Marshal.FreeCoTaskMem(b); }
+    return Format(id);
+  }
+
   public static string SetDefault(string id, int flow) {
     var p = (IPolicyConfig)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("870af99c-171d-4f9e-af0d-e63df40c2bc9")));
     for (int role = 0; role < 3; role++) Marshal.ThrowExceptionForHR(p.SetDefaultEndpoint(id, role));

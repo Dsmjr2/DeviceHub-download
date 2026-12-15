@@ -341,7 +341,11 @@ pub struct IAudioMuteVtbl {
 #[repr(C)]
 pub struct IPolicyConfigVtbl {
     pub unk: IUnknownVtbl,
-    pub _s: [*const c_void; 10],
+    pub _get_mix_format: *const c_void,
+    pub get_device_format: unsafe extern "system" fn(*mut c_void, *const u16, i32, *mut *mut u8) -> i32,
+    pub _reset_device_format: *const c_void,
+    pub set_device_format: unsafe extern "system" fn(*mut c_void, *const u16, *const u8, *const u8) -> i32,
+    pub _s: [*const c_void; 6],
     pub set_default_endpoint: unsafe extern "system" fn(*mut c_void, *const u16, i32) -> i32,
     pub set_endpoint_visibility: unsafe extern "system" fn(*mut c_void, *const u16, i32) -> i32,
 }

@@ -429,7 +429,9 @@ public static class Helper {
         o["percent"] = ps.BatteryLifePercent <= 1 ? (object)Math.Round(ps.BatteryLifePercent * 100) : null;
         break;
       }
-      case "follow": o["moved"] = AudioApps.Follow((string)q["id"]); break;
+      case "follow": o["moved"] = AudioApps.Follow((string)q["id"], has("from") ? (string)q["from"] : null); break;
+      case "device-format": o["format"] = AudioDefault.Format((string)q["id"]); break;
+      case "set-format": o["format"] = AudioDefault.SetFormat((string)q["id"], Convert.ToInt32(q["channels"]), Convert.ToInt32(q["rate"]), Convert.ToInt32(q["bits"])); break;
       case "switch-output": AudioDefault.SetDefault((string)q["id"], 0); o["moved"] = AudioApps.Follow((string)q["id"]); break;
       case "sidetone": o["sidetone"] = Sidetone(has("usb") ? (string)q["usb"] : HS80); break;
       case "sidetone-set": {

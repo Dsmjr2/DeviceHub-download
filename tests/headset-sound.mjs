@@ -177,6 +177,74 @@ function cableRig({ defaults = { playback: OUT, recording: MIC }, settings = {} 
   check(!r.sets().length, 'the setting off: the cable moves nothing');
 }
 
+// 14 Dec 2026 (Shawn: no right ear after the headset died or the cable went in while playing): on the cable its sound
+// is set to the receiver's stereo 48 kHz (Corsair's driver brings it up as 7.1 at 96 kHz), and a game still playing on
+// the receiver goes with the sound; apps on other speakers stay.
+function fullRig({ cableFormat = { channels: 8, rate: 96000, bits: 24 }, apps = { [OUT]: ['game.exe'], speakers: ['music.exe'] }, setOk = true } = {}) {
+  const calls = [], logs = [], win = { defaults: { playback: OUT, recording: MIC }, cable: false, format: { ...cableFormat }, apps: JSON.parse(JSON.stringify(apps)) };
+  const call = async (action, body) => {
+    calls.push([action, body]);
+    if (action === 'hs80-endpoints') return { ok: true, defaults: { ...win.defaults }, endpoints: [
+      { flow: 'playback', id: OUT, state: 1, name: 'HS80 Wireless', wireless: true },
+      { flow: 'recording', id: MIC, state: 1, name: 'HS80 Wireless', wireless: true },
+      { flow: 'playback', id: CABLE, state: win.cable ? 1 : 4, name: 'Headset Earphone', wired: true },
+      { flow: 'recording', id: WMIC, state: win.cable ? 1 : 4, name: 'Headset Microphone', wired: true }] };
+    if (action === 'set-default') { win.defaults[body.flow ? 'recording' : 'playback'] = body.id; return { ok: true, now: body.id }; }
+    if (action === 'device-format') { if (body.id !== CABLE || !win.cable) throw new Error('not present'); return { format: { ...win.format } }; }
+    if (action === 'set-format') { if (setOk) win.format = { channels: body.channels, rate: body.rate, bits: body.bits }; return { format: { ...win.format } }; }
+    if (action === 'follow') { const moved = win.apps[body.from] || []; win.apps[body.id] = [...(win.apps[body.id] || []), ...moved]; delete win.apps[body.from]; return { moved }; }
+    throw new Error(`unexpected ${action}`);
+  };
+  const hs = headsetSound({ call, log: (text, kind) => logs.push([text, kind]), readSettings: () => ({}), now: () => 0, wait: async () => {} });
+  return { hs, calls, logs, win, of: (a) => calls.filter(([x]) => x === a) };
+}
+{
+  const r = fullRig();
+  await r.hs.cable();
+  check(!r.of('set-format').length && !r.of('follow').length, 'first look without the cable: nothing');
+  r.win.cable = true; await r.hs.cable();
+  const f = r.of('set-format');
+  check(f.length === 1 && f[0][1].id === CABLE && f[0][1].channels === 2 && f[0][1].rate === 48000 && f[0][1].bits === 24, `cable set to stereo 48 kHz: ${JSON.stringify(f)}`);
+  check(r.calls.findIndex(([a]) => a === 'set-format') < r.calls.findIndex(([a]) => a === 'set-default'), 'stereo before the sound moves to the cable');
+  check(r.win.apps[CABLE]?.includes('game.exe') && r.win.apps.speakers?.includes('music.exe'), `the game went with the sound, music stayed: ${JSON.stringify(r.win.apps)}`);
+  check(r.of('follow').every(([, b]) => b.from === OUT && b.id === CABLE), `only the receiver's apps were asked for: ${JSON.stringify(r.of('follow'))}`);
+  check(r.logs.some(([t, k]) => t === 'Headset cable set to stereo like the receiver (was 8 channels at 96 kHz)' && k === 'info'), `stereo line: ${JSON.stringify(r.logs)}`);
+  check(r.logs.some(([t]) => t === 'Sound moved to Headset Earphone, with game.exe'), `move line names the game: ${JSON.stringify(r.logs)}`);
+  // pulled out: the game comes back to the receiver
+  r.win.cable = false; await r.hs.cable();
+  check(r.win.defaults.playback === OUT && r.of('set-format').length === 1, 'unplugged: back to the receiver, no format change');
+}
+{
+  const r = fullRig({ cableFormat: { channels: 2, rate: 48000, bits: 24 } });
+  await r.hs.cable(); r.win.cable = true; await r.hs.cable();
+  check(r.of('device-format').length === 1 && !r.of('set-format').length && !r.logs.some(([t]) => /stereo/.test(t)), 'already stereo: read, nothing written');
+}
+{
+  const r = fullRig({ setOk: false });
+  r.win.cable = true; await r.hs.cable();   // plugged in before DeviceHub started: the first look still fixes it
+  check(r.of('set-format').length === 1 && r.logs.some(([t, k]) => t === 'Could not set the headset cable to stereo' && k === 'bad'), `a refused format is said once: ${JSON.stringify(r.logs)}`);
+  check(!r.of('set-default').length, 'the first look still moves no defaults');
+}
+{
+  // a dead headset charged on its cable, then turned on: the turn-on picks the cable, stereo first, the game goes along
+  const r = fullRig();
+  r.win.cable = true;
+  const t = { v: 0 };
+  const hs = headsetSound({ call: async (a, b) => (a === 'hs80-endpoints' || a === 'set-default' || a === 'device-format' || a === 'set-format' || a === 'follow') ? (await (async () => { r.calls.push([a, b]); return null; })(), fullCall(r, a, b)) : null,
+    log: (text, kind) => r.logs.push([text, kind]), readSettings: () => ({}), now: () => (t.v += 20000), wait: async () => {} });
+  function fullCall(rr, a, b) {
+    if (a === 'hs80-endpoints') return { defaults: { ...rr.win.defaults }, endpoints: [
+      { flow: 'playback', id: OUT, state: 1, name: 'HS80 Wireless', wireless: true },
+      { flow: 'playback', id: CABLE, state: 1, name: 'Headset Earphone', wired: true }] };
+    if (a === 'set-default') { rr.win.defaults.playback = b.id; return { now: b.id }; }
+    if (a === 'device-format') return { format: { ...rr.win.format } };
+    if (a === 'set-format') { rr.win.format = { channels: b.channels, rate: b.rate, bits: b.bits }; return { format: { ...rr.win.format } }; }
+    const moved = rr.win.apps[b.from] || []; delete rr.win.apps[b.from]; rr.win.apps[b.id] = moved; return { moved };
+  }
+  await hs.seen({ status: 'asleep' }); await hs.seen({ status: 'connected', adapter: {} });
+  check(r.win.format.channels === 2 && r.win.defaults.playback === CABLE && r.win.apps[CABLE]?.includes('game.exe'), `turn-on on the cable: ${JSON.stringify(r.win)}`);
+}
+
 // the source: no polling, no timers of its own beyond the short wait for Windows' list
 import fs from 'node:fs';
 const src = fs.readFileSync(new URL('../helpers/headset-sound.mjs', import.meta.url), 'utf8');

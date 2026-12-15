@@ -19,8 +19,37 @@ export function headsetSound({ call, log, readSettings, now = Date.now, wait = (
       const live = (r.endpoints || []).filter((e) => e.flow === flow && e.state === 1);
       want[flow] = live.find((e) => e.wired) || live.find((e) => e.wireless) || live[0] || null;
     }
-    return { want, defaults: r.defaults || {} };
+    return { want, defaults: r.defaults || {}, all: r.endpoints || [] };
   }
+
+  // The cable's sound as the receiver's (14 Dec 2026, Shawn: no right ear after the headset died or was plugged in
+  // while playing). Corsair's driver brings the cable up as 7.1 at 96 kHz, the receiver as stereo at 48 kHz: the cable
+  // is set to the receiver's stereo 48 kHz 24-bit, read back. Windows keeps it, so this happens once per PC.
+  async function stereo(ep) {
+    if (!ep) return null;
+    let was;
+    try { was = (await call('device-format', { id: ep.id })).format; } catch { return null; }
+    if (!was || !(was.channels > 2)) return null;
+    let now = null;
+    try { now = (await call('set-format', { id: ep.id, channels: 2, rate: 48000, bits: 24 })).format; } catch {}
+    const ok = !!now && now.channels === 2 && now.rate === 48000;
+    if (ok) log(`Headset cable set to stereo like the receiver (was ${was.channels} channels at ${Math.round(was.rate / 1000)} kHz)`, 'info');
+    else log('Could not set the headset cable to stereo', 'bad');
+    return ok;
+  }
+
+  // A game keeps the sound device it opened, so it went quiet on the receiver after a plug-in. Apps on the headset's
+  // other connection are moved along with the default (only those: apps on the monitors stay where they are).
+  async function carry(to, endpoints) {
+    const moved = [];
+    if (!to) return moved;
+    for (const e of endpoints || []) {
+      if (e.flow !== 'playback' || e.id === to.id || e.state !== 1) continue;
+      try { for (const n of (await call('follow', { id: to.id, from: e.id })).moved || []) if (!moved.includes(n)) moved.push(n); } catch {}
+    }
+    return moved;
+  }
+  const said = (name, moved, apps) => `Sound moved to ${name}${apps.length ? `, with ${apps.join(', ')}` : ''}`;
 
   async function move(dev) {
     if (busy) return null;
@@ -37,6 +66,7 @@ export function headsetSound({ call, log, readSettings, now = Date.now, wait = (
         if (found && (found.want.playback || found.want.recording)) break;
       }
       if (!found || !(found.want.playback || found.want.recording)) return null;
+      if (found.want.playback?.wired) await stereo(found.want.playback);
       const moved = [], failed = [];
       for (const [i, flow] of FLOWS.entries()) {
         const w = found.want[flow];
@@ -46,9 +76,10 @@ export function headsetSound({ call, log, readSettings, now = Date.now, wait = (
         (ok ? moved : failed).push(w);
       }
       const name = (found.want.playback || found.want.recording).name || dev?.adapter?.title || 'the headset';
+      const apps = found.want.playback && found.all ? await carry(found.want.playback, found.all) : [];
       if (failed.length) log(`Could not move sound to ${name}`, 'bad');
-      else if (moved.length) log(`Sound moved to ${name}`, 'good');
-      return { moved: moved.map((e) => e.id), failed: failed.map((e) => e.id) };
+      else if (moved.length || apps.length) log(said(name, moved, apps), 'good');
+      return { moved: moved.map((e) => e.id), failed: failed.map((e) => e.id), apps };
     } finally { busy = false; }
   }
 
@@ -91,6 +122,8 @@ export function headsetSound({ call, log, readSettings, now = Date.now, wait = (
       if (!r) return null;
       const was = onCable;
       onCable = now;
+      // on the cable (also at the first look): its sound as the receiver's, before anything plays on it
+      if (now && (was === null || was !== now)) await stereo((r.endpoints || []).find((e) => e.flow === 'playback' && e.wired && e.state === 1));
       if (was === null || was === now) return null;
       const moved = [], failed = [];
       let name = null;
@@ -104,9 +137,12 @@ export function headsetSound({ call, log, readSettings, now = Date.now, wait = (
         try { ok = (await call('set-default', { id: w.id, flow: i })).now === w.id; } catch {}
         (ok ? moved : failed).push(w);
       }
+      const to = (r.endpoints || []).find((e) => e.flow === 'playback' && e.state === 1 && (now ? e.wired : e.wireless));
+      const apps = await carry(to, r.endpoints);
+      name = name || to?.name;
       if (failed.length) log(`Could not move sound to ${name}`, 'bad');
-      else if (moved.length) log(`Sound moved to ${name}`, 'good');
-      return { moved: moved.map((e) => e.id), failed: failed.map((e) => e.id) };
+      else if (moved.length || apps.length) log(said(name, moved, apps), 'good');
+      return { moved: moved.map((e) => e.id), failed: failed.map((e) => e.id), apps };
     } finally { cableBusy = false; }
   }
 

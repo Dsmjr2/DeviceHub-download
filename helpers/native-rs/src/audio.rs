@@ -407,6 +407,78 @@ pub fn set_enabled(id: &str, on: bool) -> Result<i32, String> {
     }
 }
 
+// A speaker's format in Windows (Sound > Advanced: channels, rate, bits), and setting it (14 Dec 2026: the HS80's
+// cable comes up through Corsair's driver as 7.1 at 96 kHz, its receiver as stereo at 48 kHz; Shawn lost the right
+// ear after plugging the cable in while playing).
+// SAFETY: Caller must pass valid, non-dangling COM/Win32 pointers with matching lifetimes.
+unsafe fn policy_config() -> Result<*mut c_void, String> {
+    CoInitializeEx(std::ptr::null_mut(), 0);
+    let mut pc: *mut c_void = std::ptr::null_mut();
+    let hr = CoCreateInstance(&CLSID_POLICY_CONFIG, std::ptr::null_mut(), 23, &IID_IPOLICY_CONFIG, &mut pc);
+    if hr != 0 || pc.is_null() {
+        return Err(format!("PolicyConfig failed 0x{hr:08X}"));
+    }
+    Ok(pc)
+}
+
+pub fn device_format(id: &str) -> Result<Value, String> {
+    // SAFETY: COM apartment is initialized and interface pointers/vtable slots follow Windows ABI.
+    unsafe {
+        let pc = policy_config()?;
+        let id_w = to_wide(id);
+        let mut f: *mut u8 = std::ptr::null_mut();
+        let hr = (vtbl::<IPolicyConfigVtbl>(pc).get_device_format)(pc, id_w.as_ptr(), 0, &mut f);
+        release(pc);
+        if hr != 0 {
+            return Err(format!("could not read the speaker's format (0x{hr:08X})"));
+        }
+        if f.is_null() {
+            return Ok(Value::Null);
+        }
+        let ch = u16::from_le_bytes([*f.add(2), *f.add(3)]);
+        let rate = u32::from_le_bytes([*f.add(4), *f.add(5), *f.add(6), *f.add(7)]);
+        let bits = u16::from_le_bytes([*f.add(14), *f.add(15)]);
+        CoTaskMemFree(f as *mut c_void);
+        Ok(json!({ "channels": ch, "rate": rate, "bits": bits }))
+    }
+}
+
+// WAVEFORMATEXTENSIBLE: stereo (front left and right) or 7.1 (as the HS80's cable comes up), PCM or float
+fn wave_format(ch: u16, rate: u32, bits: u16, float: bool) -> [u8; 40] {
+    let block = ch * bits / 8;
+    let mut b = [0u8; 40];
+    b[0..2].copy_from_slice(&0xFFFEu16.to_le_bytes());
+    b[2..4].copy_from_slice(&ch.to_le_bytes());
+    b[4..8].copy_from_slice(&rate.to_le_bytes());
+    b[8..12].copy_from_slice(&(rate * block as u32).to_le_bytes());
+    b[12..14].copy_from_slice(&block.to_le_bytes());
+    b[14..16].copy_from_slice(&bits.to_le_bytes());
+    b[16..18].copy_from_slice(&22u16.to_le_bytes());
+    b[18..20].copy_from_slice(&bits.to_le_bytes());
+    b[20..24].copy_from_slice(&(if ch == 2 { 0x3u32 } else { 0x63Fu32 }).to_le_bytes());
+    b[24..40].copy_from_slice(&[if float { 3 } else { 1 }, 0, 0, 0, 0, 0, 0x10, 0, 0x80, 0, 0, 0xAA, 0, 0x38, 0x9B, 0x71]);
+    b
+}
+
+pub fn set_device_format(id: &str, ch: u16, rate: u32, bits: u16) -> Result<Value, String> {
+    if !((ch == 2 || ch == 8) && [44100, 48000, 96000].contains(&rate) && (bits == 16 || bits == 24)) {
+        return Err("unsupported format".into());
+    }
+    let a = wave_format(ch, rate, bits, false);
+    let m = wave_format(ch, rate, 32, true);
+    // SAFETY: COM apartment is initialized and interface pointers/vtable slots follow Windows ABI.
+    unsafe {
+        let pc = policy_config()?;
+        let id_w = to_wide(id);
+        let hr = (vtbl::<IPolicyConfigVtbl>(pc).set_device_format)(pc, id_w.as_ptr(), a.as_ptr(), m.as_ptr());
+        release(pc);
+        if hr != 0 {
+            return Err(format!("Windows refused the format (0x{hr:08X})"));
+        }
+    }
+    device_format(id)
+}
+
 pub fn set_default(id: &str, flow: i32) -> Result<Option<String>, String> {
     // SAFETY: COM apartment is initialized and interface pointers/vtable slots follow Windows ABI.
     unsafe {
@@ -863,7 +935,8 @@ unsafe fn get_policy_factory() -> Result<*mut c_void, String> {
     Ok(fac)
 }
 
-pub fn follow(id: &str) -> Result<Vec<String>, String> {
+// from: only the apps on that speaker (the headset's other connection, 14 Dec 2026); none = every other speaker's
+pub fn follow(id: &str, from: Option<&str>) -> Result<Vec<String>, String> {
     let outs = outputs()?;
     let mut moved = Vec::new();
     let mut seen = HashSet::new();
@@ -877,6 +950,9 @@ pub fn follow(id: &str) -> Result<Vec<String>, String> {
 
         for o in &outs {
             if o.get("id").and_then(|v| v.as_str()) == Some(id) {
+                continue;
+            }
+            if from.is_some() && o.get("id").and_then(|v| v.as_str()) != from {
                 continue;
             }
             if let Some(apps) = o.get("apps").and_then(|v| v.as_array()) {
@@ -1472,12 +1548,22 @@ pub fn handle(rest: &str) -> Result<String, String> {
         }
         "follow" => {
             let id = q.get("id").and_then(|v| v.as_str()).unwrap_or("");
-            o.insert("moved".into(), json!(follow(id)?));
+            let from = q.get("from").and_then(|v| v.as_str());
+            o.insert("moved".into(), json!(follow(id, from)?));
         }
         "switch-output" => {
             let id = q.get("id").and_then(|v| v.as_str()).unwrap_or("");
             set_default(id, 0)?;
-            o.insert("moved".into(), json!(follow(id)?));
+            o.insert("moved".into(), json!(follow(id, None)?));
+        }
+        "device-format" => {
+            let id = q.get("id").and_then(|v| v.as_str()).unwrap_or("");
+            o.insert("format".into(), device_format(id)?);
+        }
+        "set-format" => {
+            let id = q.get("id").and_then(|v| v.as_str()).unwrap_or("");
+            let n = |k: &str| q.get(k).and_then(|v| v.as_u64()).unwrap_or(0);
+            o.insert("format".into(), set_device_format(id, n("channels") as u16, n("rate") as u32, n("bits") as u16)?);
         }
         "sidetone" => {
             let usb = q.get("usb").and_then(|v| v.as_str()).unwrap_or(HS80_USB);

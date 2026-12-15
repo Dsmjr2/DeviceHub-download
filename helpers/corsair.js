@@ -72,7 +72,20 @@ async function handle(action, body) {
   if (action === 'outputs') { const r = await ask({ op: 'outputs' }); if (!r.ok) throw new Error(r.error); return r; }
   if (action === 'follow' || action === 'switch-output') {
     if (typeof body.id !== 'string') throw new Error('bad speaker');
-    const r = await ask({ op: action, id: body.id }); if (!r.ok) throw new Error(r.error); return r;
+    const q = { op: action, id: body.id };
+    if (action === 'follow' && body.from !== undefined) { if (typeof body.from !== 'string') throw new Error('bad speaker'); q.from = body.from; }
+    const r = await ask(q); if (!r.ok) throw new Error(r.error); return r;
+  }
+  // a speaker's format in Windows (helpers/headset-sound.mjs: the HS80's cable as stereo, like its receiver)
+  if (action === 'device-format' || action === 'set-format') {
+    if (typeof body.id !== 'string') throw new Error('bad speaker');
+    const q = { op: action, id: body.id };
+    if (action === 'set-format') {
+      const { channels, rate, bits } = body;
+      if (![2, 8].includes(channels) || ![44100, 48000, 96000].includes(rate) || ![16, 24].includes(bits)) throw new Error('unsupported format');
+      Object.assign(q, { channels, rate, bits });
+    }
+    const r = await ask(q); if (!r.ok) throw new Error(r.error); return r;
   }
   // mic test recording, in the helper's memory only (helpers/mic-rec.cs)
   if (action === 'mic-guard' || action === 'mics' || action === 'power' || action === 'procs') { const r = await ask({ op: action }); if (!r.ok) throw new Error(r.error); return r; }

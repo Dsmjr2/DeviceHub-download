@@ -122,7 +122,8 @@ public static class AudioApps {
   // Every app that plays through the default (one that chose its own speaker inside the app is not affected) moves
   // to `id`, the current default: each is sent there, then released at once, so nothing stays pinned and the next
   // change in Windows' sound menu moves them again. Returns the names of the apps moved.
-  public static List<string> Follow(string id) {
+  // from: only the apps on that speaker (the headset's other connection, 14 Dec 2026); null = every other speaker's
+  public static List<string> Follow(string id, string from = null) {
     var moved = new List<string>(); var seen = new HashSet<uint>();
     var outs = Outputs();
     // iTunes stops playing when its speaker changes; if it was playing, it is started again on the new one
@@ -130,6 +131,7 @@ public static class AudioApps {
     foreach (var o in outs) foreach (var a in (List<Dictionary<string, object>>)o["apps"]) if ((string)a["name"] == "iTunes" && (bool)a["playing"]) iTunesPlaying = true;
     foreach (var o in outs) {
       if ((string)o["id"] == id) continue;
+      if (from != null && (string)o["id"] != from) continue;
       foreach (var a in (List<Dictionary<string, object>>)o["apps"]) {
         var pid = (uint)a["pid"]; if (!seen.Add(pid)) continue;
         try { Route(pid, id); moved.Add((string)a["name"]); } catch { }
