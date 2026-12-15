@@ -228,6 +228,15 @@ export async function start({ port, corsairHelper }) {
     // the cable plugged in or pulled out: sound and mic follow it (16 Nov 2026); a first look learns where it is now
     headsetCable = () => hs.cable().catch(() => {});
     setTimeout(headsetCable, 5000);
+    // Windows' sound system says the moment a sound device appears or goes (14 Dec 2026): the cable's sound is looked
+    // at then, without waiting for a USB message (the hidden window that hears those was once found gone). Several come
+    // per plug, so they are gathered for 500 ms. Asked again whenever the helper starts over.
+    let soundTimer = null;
+    const nat = require('./native');
+    nat.onEvent('sound', () => { clearTimeout(soundTimer); soundTimer = setTimeout(headsetCable, 500); });
+    const listen = () => corsair.handle('audio-watch', {}).catch((e) => console.log(`[sound] could not listen for sound devices: ${e.message}`));
+    setTimeout(listen, 3000);
+    nat.onExit(() => setTimeout(listen, 3000));
   }
 
   await core.loadHistory();

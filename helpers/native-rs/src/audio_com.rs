@@ -223,6 +223,7 @@ pub struct IMMDeviceEnumeratorVtbl {
         // SAFETY: FFI callback invoked by Windows/SDK with valid ABI and caller-provided context pointer.
         unsafe extern "system" fn(*mut c_void, i32, i32, *mut *mut c_void) -> i32,
     pub get_device: unsafe extern "system" fn(*mut c_void, *const u16, *mut *mut c_void) -> i32,
+    pub register_endpoint_notification_callback: unsafe extern "system" fn(*mut c_void, *mut c_void) -> i32,
 }
 
 #[repr(C)]

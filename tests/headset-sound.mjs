@@ -266,6 +266,13 @@ check(!/setInterval/.test(src), 'no polling in headset-sound.mjs');
 const agent = fs.readFileSync(new URL('../helpers/agent.mjs', import.meta.url), 'utf8');
 check(/headsetSound\(/.test(agent) && /id === 'headset'/.test(agent), 'the agent feeds the headset changes in');
 check(/hs\.cable\(\)|headsetCable\?\.\(\)/.test(agent), 'the agent passes Windows\' device changes to the cable check');
+// Windows' sound system tells the helpers when a sound device appears or goes (14 Dec 2026): no window, no polling
+check(/onEvent\('sound'/.test(agent) && /'audio-watch'/.test(agent), 'the agent listens for sound devices and starts the listener');
+const rs = fs.readFileSync(new URL('../helpers/native-rs/src/audio.rs', import.meta.url), 'utf8');
+const cs = fs.readFileSync(new URL('../helpers/audio-default.cs', import.meta.url), 'utf8');
+const hcs = fs.readFileSync(new URL('../helpers/native/helper.cs', import.meta.url), 'utf8');
+check(/"watch" =>/.test(rs) && /register_endpoint_notification_callback/.test(rs) && /sound EVT 00 1/.test(rs), 'the Rust helper listens for sound devices');
+check(/case "watch"/.test(hcs) && /RegisterEndpointNotificationCallback/.test(cs) && /sound EVT 00 1/.test(cs), 'the C# helper listens for sound devices');
 
 if (fails.length) { console.error(`headset-sound: ${fails.length} failed\n - ${fails.join('\n - ')}`); process.exit(1); }
 console.log('headset-sound: all checks passed');

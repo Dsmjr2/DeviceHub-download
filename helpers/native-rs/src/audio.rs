@@ -769,6 +769,121 @@ fn topology_set_mute(usb: &str, unit: u32, mute: bool) -> Result<(), String> {
     Ok(())
 }
 
+// ---- Sound device changes (14 Dec 2026) ----
+// Windows' sound system says the moment a sound device appears, goes or changes state (the HS80's cable: its "Headset
+// Earphone" turns active). Passed on as "sound EVT 00 1"; DeviceHub then looks at the headset's cable
+// (helpers/headset-sound.mjs). No window, no polling. Default and property changes are not passed on.
+#[repr(C)]
+struct NotifyVtbl {
+    query_interface: unsafe extern "system" fn(*mut c_void, *const GUID, *mut *mut c_void) -> i32,
+    add_ref: unsafe extern "system" fn(*mut c_void) -> u32,
+    release: unsafe extern "system" fn(*mut c_void) -> u32,
+    on_device_state_changed: unsafe extern "system" fn(*mut c_void, *const u16, u32) -> i32,
+    on_device_added: unsafe extern "system" fn(*mut c_void, *const u16) -> i32,
+    on_device_removed: unsafe extern "system" fn(*mut c_void, *const u16) -> i32,
+    on_default_device_changed: unsafe extern "system" fn(*mut c_void, i32, i32, *const u16) -> i32,
+    on_property_value_changed: unsafe extern "system" fn(*mut c_void, *const u16, *const c_void) -> i32,
+}
+#[repr(C)]
+struct Notify {
+    vtbl: *const NotifyVtbl,
+}
+// IUnknown and IMMNotificationClient (7991EEC9-7E89-4D85-8390-6C703CEC60C0)
+fn notify_iid(g: &GUID) -> bool {
+    let unk = g.data1 == 0 && g.data2 == 0 && g.data3 == 0 && g.data4 == [0xC0, 0, 0, 0, 0, 0, 0, 0x46];
+    let me = g.data1 == 0x7991EEC9 && g.data2 == 0x7E89 && g.data3 == 0x4D85 && g.data4 == [0x83, 0x90, 0x6C, 0x70, 0x3C, 0xEC, 0x60, 0xC0];
+    unk || me
+}
+// SAFETY: called by Windows with valid pointers; the object lives for the helper's whole run.
+unsafe extern "system" fn n_qi(this: *mut c_void, iid: *const GUID, out: *mut *mut c_void) -> i32 {
+    if out.is_null() {
+        return 0x80004003u32 as i32;
+    }
+    if !iid.is_null() && notify_iid(&*iid) {
+        *out = this;
+        0
+    } else {
+        *out = std::ptr::null_mut();
+        0x80004002u32 as i32
+    }
+}
+// SAFETY: called by Windows with valid pointers; nothing is dereferenced.
+unsafe extern "system" fn n_ref(_: *mut c_void) -> u32 {
+    1
+}
+// SAFETY: called by Windows with valid pointers; nothing is dereferenced.
+unsafe extern "system" fn n_state(_: *mut c_void, _: *const u16, _: u32) -> i32 {
+    crate::say("sound EVT 00 1");
+    0
+}
+// SAFETY: called by Windows with valid pointers; nothing is dereferenced.
+unsafe extern "system" fn n_added(_: *mut c_void, _: *const u16) -> i32 {
+    crate::say("sound EVT 00 1");
+    0
+}
+// SAFETY: called by Windows with valid pointers; nothing is dereferenced.
+unsafe extern "system" fn n_default(_: *mut c_void, _: i32, _: i32, _: *const u16) -> i32 {
+    0
+}
+// SAFETY: called by Windows with valid pointers; nothing is dereferenced.
+unsafe extern "system" fn n_prop(_: *mut c_void, _: *const u16, _: *const c_void) -> i32 {
+    0
+}
+static NOTIFY_VTBL: NotifyVtbl = NotifyVtbl {
+    query_interface: n_qi,
+    add_ref: n_ref,
+    release: n_ref,
+    on_device_state_changed: n_state,
+    on_device_added: n_added,
+    on_device_removed: n_added,
+    on_default_device_changed: n_default,
+    on_property_value_changed: n_prop,
+};
+static SOUND_WATCH: AtomicBool = AtomicBool::new(false);
+
+// Starts listening once per helper run, on its own thread that stays (true); already listening: false
+pub fn watch_sound() -> Result<bool, String> {
+    if SOUND_WATCH.swap(true, Ordering::SeqCst) {
+        return Ok(false);
+    }
+    let (tx, rx) = std::sync::mpsc::channel::<Result<(), String>>();
+    thread::spawn(move || {
+        // SAFETY: COM apartment is initialized and interface pointers/vtable slots follow Windows ABI.
+        let r = unsafe {
+            match create_enumerator() {
+                Err(e) => Err(e),
+                Ok(en) => {
+                    let obj = Box::into_raw(Box::new(Notify { vtbl: &NOTIFY_VTBL }));
+                    let hr = (vtbl::<IMMDeviceEnumeratorVtbl>(en).register_endpoint_notification_callback)(en, obj as *mut c_void);
+                    if hr != 0 {
+                        release(en);
+                        drop(Box::from_raw(obj));
+                        Err(format!("could not listen for sound devices (0x{hr:08X})"))
+                    } else {
+                        Ok(())
+                    }
+                }
+            }
+        };
+        let ok = r.is_ok();
+        let _ = tx.send(r);
+        // the enumerator and the listener stay for the helper's whole run
+        if ok {
+            loop {
+                thread::park();
+            }
+        }
+    });
+    match rx.recv_timeout(Duration::from_secs(5)) {
+        Ok(Ok(())) => Ok(true),
+        Ok(Err(e)) => {
+            SOUND_WATCH.store(false, Ordering::SeqCst);
+            Err(e)
+        }
+        Err(_) => Err("sound device listener did not start".into()),
+    }
+}
+
 // ---- AudioApps (outputs, follow, switch-output) ----
 
 fn pid_name_map() -> HashMap<u32, String> {
@@ -1555,6 +1670,9 @@ pub fn handle(rest: &str) -> Result<String, String> {
             let id = q.get("id").and_then(|v| v.as_str()).unwrap_or("");
             set_default(id, 0)?;
             o.insert("moved".into(), json!(follow(id, None)?));
+        }
+        "watch" => {
+            o.insert("watching".into(), json!(watch_sound()?));
         }
         "device-format" => {
             let id = q.get("id").and_then(|v| v.as_str()).unwrap_or("");

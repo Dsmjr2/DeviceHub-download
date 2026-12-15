@@ -10,6 +10,34 @@ public static class AudioDefault {
   interface IMMDeviceEnumerator {
     [PreserveSig] int EnumAudioEndpoints(int flow, int mask, out IMMDeviceCollection c);
     [PreserveSig] int GetDefaultAudioEndpoint(int flow, int role, out IMMDevice d);
+    [PreserveSig] int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, out IMMDevice d);
+    [PreserveSig] int RegisterEndpointNotificationCallback(IMMNotificationClient c);
+  }
+  // Windows' sound system says when a sound device appears, goes or changes state (14 Dec 2026; as the Rust helper):
+  // "sound EVT 00 1", and DeviceHub looks at the headset's cable (helpers/headset-sound.mjs). No window, no polling.
+  [ComImport, Guid("7991EEC9-7E89-4D85-8390-6C703CEC60C0"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IMMNotificationClient {
+    void OnDeviceStateChanged([MarshalAs(UnmanagedType.LPWStr)] string id, int state);
+    void OnDeviceAdded([MarshalAs(UnmanagedType.LPWStr)] string id);
+    void OnDeviceRemoved([MarshalAs(UnmanagedType.LPWStr)] string id);
+    void OnDefaultDeviceChanged(int flow, int role, [MarshalAs(UnmanagedType.LPWStr)] string id);
+    void OnPropertyValueChanged([MarshalAs(UnmanagedType.LPWStr)] string id, PROPERTYKEY key);
+  }
+  class SoundWatch : IMMNotificationClient {
+    public void OnDeviceStateChanged(string id, int state) { Helper.Say("sound EVT 00 1"); }
+    public void OnDeviceAdded(string id) { Helper.Say("sound EVT 00 1"); }
+    public void OnDeviceRemoved(string id) { Helper.Say("sound EVT 00 1"); }
+    public void OnDefaultDeviceChanged(int flow, int role, string id) { }
+    public void OnPropertyValueChanged(string id, PROPERTYKEY key) { }
+  }
+  static IMMDeviceEnumerator watchEnum; static SoundWatch watcher;
+  public static bool Watch() {
+    if (watcher != null) return false;
+    var en = Enum(); var w = new SoundWatch();
+    int hr = en.RegisterEndpointNotificationCallback(w);
+    if (hr != 0) throw new Exception("could not listen for sound devices (0x" + hr.ToString("X8") + ")");
+    watchEnum = en; watcher = w;
+    return true;
   }
   [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
   interface IMMDeviceCollection { [PreserveSig] int GetCount(out uint n); [PreserveSig] int Item(uint i, out IMMDevice d); }

@@ -76,6 +76,8 @@ async function handle(action, body) {
     if (action === 'follow' && body.from !== undefined) { if (typeof body.from !== 'string') throw new Error('bad speaker'); q.from = body.from; }
     const r = await ask(q); if (!r.ok) throw new Error(r.error); return r;
   }
+  // listen for sound devices appearing or going (helpers/headset-sound.mjs: the cable's sound, the moment it is there)
+  if (action === 'audio-watch') { const r = await ask({ op: 'watch' }); if (!r.ok) throw new Error(r.error); return r; }
   // a speaker's format in Windows (helpers/headset-sound.mjs: the HS80's cable as stereo, like its receiver)
   if (action === 'device-format' || action === 'set-format') {
     if (typeof body.id !== 'string') throw new Error('bad speaker');

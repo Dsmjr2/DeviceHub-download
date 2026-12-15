@@ -1,7 +1,7 @@
 {
-  "version": "1.88",
-  "commit": "713daab242012bf312d3655ede859ee782d01f7b",
+  "version": "1.89",
+  "commit": "6c1654b6763e60942491bdb1fbf629ca2c9cffd4",
   "notes": [
-    "The hidden window that hears plug-ins is checked every 30 s and made…"
+    "Headset cable picked up the moment Windows' sound system sees it…"
   ]
 }
