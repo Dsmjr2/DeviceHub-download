@@ -254,6 +254,9 @@ fn handle(
         if w.first() == Some(&"WAKE") && w.len() == 2 {
             return Ok(tray::wake(w[1] == "ON"));
         }
+        if w.first() == Some(&"PING") && w.len() == 1 {
+            return Ok(tray::ping());
+        }
         return Ok("ERR unknown command".to_string());
     }
     if chan == "win" {

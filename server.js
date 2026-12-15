@@ -1511,6 +1511,16 @@ http.createServer(async (req, res) => {
     startTray();
     // the helper restarted (it stopped or was updated): bring the icon back, unless DeviceHub is quitting
     native.onExit(() => { tray = false; if (!quitting) setTimeout(startTray, 1500); });
+    // the hidden window can go while the helper keeps running (14 Dec 2026: gone after a game started, and with it
+    // every plug-in message, so the headset's cable was missed): looked for every 30 s and made again
+    setInterval(() => {
+      if (quitting) return;
+      native.request('tray', 'PING', 5000).then((r) => {
+        if (r !== 'NO') return;
+        console.log(`[tray] the hidden window was gone at ${new Date().toLocaleTimeString()}; started it again`);
+        startTray();
+      }).catch(() => {});
+    }, 30000).unref?.();
     // DeviceHub's window gets its own taskbar identity and its full-resolution icon (helpers/native/winbrand.cs);
     // a quick look at the open windows every 5 s, acting only on a DeviceHub window not labelled yet
     // The taskbar gets a copy of the icon named after its contents: Windows caches icons by file name, so a new icon

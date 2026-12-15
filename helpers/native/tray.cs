@@ -60,6 +60,9 @@ public static class Tray {
     return "OK";
   }
 
+  // the hidden window that hears Windows' device messages is there: "OK"; else "NO" (server.js asks every 30 s)
+  public static string Ping() { var w = watch; return w != null && w.Handle != IntPtr.Zero ? "OK" : "NO"; }
+
   public static string Start(int port, string folder) {
     if (thread != null) return "OK";
     baseUrl = "http://127.0.0.1:" + port; root = folder;

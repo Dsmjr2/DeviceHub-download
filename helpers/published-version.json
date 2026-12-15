@@ -1,7 +1,7 @@
 {
-  "version": "1.87",
-  "commit": "c07da28962f8911d1e3664382d373804f233c79a",
+  "version": "1.88",
+  "commit": "713daab242012bf312d3655ede859ee782d01f7b",
   "notes": [
-    "Headset cable: wait up to 30 s for Windows to list its sound"
+    "The hidden window that hears plug-ins is checked every 30 s and made…"
   ]
 }

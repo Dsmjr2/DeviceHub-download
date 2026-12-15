@@ -158,7 +158,8 @@ public static class Helper {
     if (c.Name == "tray") {  // START <port> <folder>
       var w = rest.Split(new[] { ' ' }, 3);
       if (w[0] == "START" && w.Length == 3) return Tray.Start(int.Parse(w[1]), w[2]);
-      if (w[0] == "WAKE" && w.Length == 2) return Tray.Wake(w[1] == "ON");  // WAKE ON | OFF: listen for the mouse's wake
+      if (w[0] == "WAKE" && w.Length == 2) return Tray.Wake(w[1] == "ON");
+      if (w[0] == "PING" && w.Length == 1) return Tray.Ping();  // the hidden window is there (14 Dec 2026)  // WAKE ON | OFF: listen for the mouse's wake
       return "ERR unknown command";
     }
     if (c.Name == "diag") {  // MEM [GC]: .NET heap, collections and working set; GC first collects (19 Oct 2026, leak hunt)

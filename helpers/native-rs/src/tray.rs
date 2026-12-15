@@ -18,6 +18,7 @@ const WM_APP_BALLOON: u32 = WM_APP + 3;
 const WM_APP_STOP: u32 = WM_APP + 4;
 
 const WM_DESTROY: u32 = 0x0002;
+const WM_CLOSE: u32 = 0x0010;
 const WM_TIMER: u32 = 0x0113;
 const WM_INPUT: u32 = 0x00FF;
 const WM_POWERBROADCAST: u32 = 0x0218;
@@ -161,6 +162,7 @@ extern "system" {
     fn TranslateMessage(lp_msg: *const MSG) -> i32;
     fn DispatchMessageW(lp_msg: *const MSG) -> isize;
     fn PostMessageW(hwnd: isize, msg: u32, w_param: usize, l_param: isize) -> i32;
+    fn IsWindow(hwnd: isize) -> i32;
     fn PostQuitMessage(n_exit_code: i32);
     fn SetTimer(hwnd: isize, n_id_event: usize, u_elapse: u32, lp_timer_func: *const c_void) -> usize;
     fn RegisterRawInputDevices(p_raw_input_devices: *const RAWINPUTDEVICE, ui_num_devices: u32, cb_size: u32) -> i32;
@@ -854,6 +856,8 @@ unsafe extern "system" fn wnd_proc(
             }
             0
         }
+        // nothing outside DeviceHub closes this hidden window: only WM_APP_STOP (DeviceHub quitting) ends it
+        WM_CLOSE => 0,
         WM_DESTROY => {
             let mut nid: NOTIFYICONDATAW = std::mem::zeroed();
             nid.cb_size = std::mem::size_of::<NOTIFYICONDATAW>() as u32;
@@ -910,6 +914,7 @@ pub fn start(port: u16, folder: &str) -> String {
             std::ptr::null_mut(),
         );
         if hwnd == 0 {
+            STARTED.store(false, Ordering::SeqCst);
             return;
         }
         HWND_VAL.store(hwnd, Ordering::SeqCst);
@@ -950,6 +955,9 @@ pub fn start(port: u16, folder: &str) -> String {
             DispatchMessageW(&msg);
         }
         HWND_VAL.store(0, Ordering::SeqCst);
+        // gone (14 Dec 2026: the window was found missing, and Windows' device messages with it): a new START can
+        // make it again (server.js asks PING every 30 s)
+        STARTED.store(false, Ordering::SeqCst);
     });
     "OK".into()
 }
@@ -962,6 +970,13 @@ pub fn wake(on: bool) -> String {
     // SAFETY: Win32 window/tray/GDI call on valid HWND/HINSTANCE/resource with initialized structs.
     unsafe { PostMessageW(hwnd, WM_APP_WAKE, if on { 1 } else { 0 }, 0) };
     "OK".into()
+}
+
+// the hidden window is there and Windows' messages reach it: "OK"; else "NO"
+pub fn ping() -> String {
+    let hwnd = HWND_VAL.load(Ordering::SeqCst);
+    // SAFETY: IsWindow accepts any handle value.
+    if hwnd != 0 && unsafe { IsWindow(hwnd) } != 0 { "OK".into() } else { "NO".into() }
 }
 
 pub fn stop() {
