@@ -170,6 +170,20 @@ function cableRig({ defaults = { playback: OUT, recording: MIC }, settings = {} 
   await hs.cable();                  // a device message: look 2 still no cable, look 3 (after a wait) finds it
   check(r.win.defaults.playback === CABLE, `moved once the cable shows a moment later: ${JSON.stringify(r.win.defaults)}`);
 }
+// Corsair's driver can take over 7 s to list the cable (14 Dec 2026, missed on Shawn's PC): looks go on for 30 s
+{
+  let looks = 0, waited = 0; const win = { playback: OUT };
+  const hs = headsetSound({ call: async (a, b) => {
+    if (a === 'hs80-endpoints') return { defaults: { playback: win.playback }, endpoints: [
+      { flow: 'playback', id: OUT, state: 1, name: 'HS80 Wireless', wireless: true },
+      { flow: 'playback', id: CABLE, state: ++looks >= 6 ? 1 : 4, name: 'Headset Earphone', wired: true }] };
+    if (a === 'set-default') { win.playback = b.id; return { now: b.id }; }
+    throw new Error('no');
+  }, log: () => {}, readSettings: () => ({}), now: () => 0, wait: async (ms) => { waited += ms; } });
+  await hs.cable(); waited = 0;       // look 1: no cable
+  await hs.cable();                   // looks 2-6: found on the fifth look of this message
+  check(win.playback === CABLE && waited >= 15000 && waited <= 30000, `a slow cable is still caught (waited ${waited} ms): ${win.playback}`);
+}
 // the setting off: nothing moved
 {
   const r = cableRig({ settings: { headsetSoundSwitch: false } });

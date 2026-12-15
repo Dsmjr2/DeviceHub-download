@@ -1,7 +1,7 @@
 {
-  "version": "1.86",
-  "commit": "16bd8bc82833703b931df1e34acee61f150f2c93",
+  "version": "1.87",
+  "commit": "c07da28962f8911d1e3664382d373804f233c79a",
   "notes": [
-    "Headset cable plays in stereo like the receiver, and a playing game…"
+    "Headset cable: wait up to 30 s for Windows to list its sound"
   ]
 }

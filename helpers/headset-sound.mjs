@@ -7,7 +7,7 @@
 const FLOWS = ['playback', 'recording'];
 
 // call(action, body): the Corsair helper (helpers/corsair.js handle); log(text, kind); readSettings() -> settings.json
-export function headsetSound({ call, log, readSettings, now = Date.now, wait = (ms) => new Promise((r) => setTimeout(r, ms)), blipMs = 10000, startMs = 30000, tries = [0, 2000, 5000] }) {
+export function headsetSound({ call, log, readSettings, now = Date.now, wait = (ms) => new Promise((r) => setTimeout(r, ms)), blipMs = 10000, startMs = 30000, tries = [0, 2000, 5000], cableTries = [0, 2000, 5000, 8000, 15000] }) {
   const started = now();
   let offSince = null, busy = false;
 
@@ -111,8 +111,10 @@ export function headsetSound({ call, log, readSettings, now = Date.now, wait = (
       try { set = readSettings() || {}; } catch {}
       if (set.headsetSoundSwitch === false) return null;
       // Windows lists the cable's sound devices a moment after its device message: a few looks before "no change"
+      // (14 Dec 2026: Corsair's driver listed the cable's sound devices more than 7 s after the plug, and it was missed;
+      // the looks now go on for 30 s)
       let r = null, now = onCable;
-      for (const ms of tries) {
+      for (const ms of cableTries) {
         if (ms) await wait(ms);
         try { r = await call('hs80-endpoints', {}); } catch { r = null; }
         if (!r) continue;
