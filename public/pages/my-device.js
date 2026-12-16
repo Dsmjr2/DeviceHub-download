@@ -5,7 +5,7 @@
 import { h, icon } from '../ui/dom.js';
 import { card, row, slider, toggle, segmented, pill, readout, colorRow, lineList, remapSelect } from '../ui/controls.js';
 import { devices, write, prepare, connect } from '../core/devices.js';
-import { topbar, deviceActions, kv, statusPill, isAway, awayBanner, undoButton, checkAnswer } from './common.js';
+import { topbar, deviceActions, kv, statusPill, isAway, awayBanner, undoButton, checkAnswer, devSummary } from './common.js';
 import { artOf } from '../ui/art.js';
 import { button } from '../ui/controls.js';
 import { modal, toast } from '../ui/overlay.js';
@@ -389,7 +389,7 @@ export function devicePage(id) {
       }
       const shown = (a.settings || []).filter((s) => d.values?.[s.key] !== undefined);
       const staged = stageKeys(shown);
-      return h('div', {}, head, awayBanner(d), heroStats(d), turnOnBanner(d, () => ctx.redraw?.()),
+      return h('div', {}, devSummary(head, awayBanner(d), heroStats(d)), turnOnBanner(d, () => ctx.redraw?.()),
         h('div', { class: 'grid two top' },
           card([h('h2', {}, 'Settings'), d.battery?.percent != null ? null : batteryPill(d)],   // the battery is in the figures at the top (heroStats)
             shown.length ? settingsList(d, shown.filter((s) => !staged.has(s.key))) : h('p', { class: 'faint', style: { margin: 0 } }, 'No settings reported yet.'),

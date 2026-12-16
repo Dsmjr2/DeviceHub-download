@@ -110,7 +110,7 @@ check(C.hsvToHex(0, 1, 1) === '#ff0000' && C.hsvToHex(120, 1, 1) === '#00ff00' &
 const src = (f) => fs.readFileSync(path.join(ROOT, 'public', f), 'utf8').replace(/\r\n/g, '\n');
 const body = (text, start, end) => { const a = text.indexOf(start); return a < 0 ? '' : text.slice(a, end ? text.indexOf(end, a + start.length) : undefined); };
 const pc = src('pages/pc-lights.js'), lighting = src('pages/lighting.js'), picker = src('ui/color-picker.js');
-for (const [name, fn] of [['sendWrites', body(pc, 'async function sendWrites', '\n}\n')], ['pcPick', body(pc, 'export function pcPick', '\n}\n')], ['presetRow', body(pc, 'const presetRow', '\n')], ['offRow', body(pc, 'const offRow', '\n')], ['setLive', body(pc, 'function setLive', '\n}\n')], ['applyPc', body(pc, 'export async function applyPc', '\n}\n')]]) {
+for (const [name, fn] of [['sendWrites', body(pc, 'async function sendWrites', '\n}\n')], ['pcPick', body(pc, 'export function pcPick', '\n}\n')], ['setTick', body(pc, 'function setTick', '\n}\n')], ['showTicks', body(pc, 'function showTicks', '\n}\n')], ['setLive', body(pc, 'function setLive', '\n}\n')], ['applyPc', body(pc, 'export async function applyPc', '\n}\n')], ['applyPcTicked', body(pc, 'export async function applyPcTicked', '\n}\n')]]) {
   check(fn.length > 20 && !/\bredraw\(|refreshPc\(|loadPc\(true\)|render\(/.test(fn.replace(/else loadPc\(true\)/, '')), `${name} changes colors in place (no redraw): ${fn.slice(0, 80)}`);
 }
 check(/function paintRows\(\)[\s\S]{0,400}keys !== shownKeys\) \{ refreshPc\(\); return; \}/.test(pc), 'paintRows rebuilds the card only when the listed rows changed');
@@ -122,17 +122,19 @@ check(/scrollTop = scroll/.test(pc), 'the PC lights card keeps its scroll when i
 check(!/type: 'color'|cp-hex|parseHex/.test(picker), 'no typed color box in the picker (Shawn, 26 Oct 2026)');
 check(/setPointerCapture/.test(picker) && /ArrowUp/.test(picker) && /ArrowLeft/.test(picker), 'the picker captures the pointer and takes arrow keys');
 check(/liveWriter\([\s\S]{0,120}\{ every: 100 \}\)/.test(pc), 'live writes at most every 100 ms');
-check(/Apply to'\), h\('span', \{ class: 'spacer' \}\), applyBtn/.test(lighting), 'Apply to all sits beside the Apply to title');
+check(/h\('h2', \{\}, 'Lights'\), h\('span', \{ class: 'spacer' \}\), applyBtn/.test(lighting), 'Apply to ticked sits beside the Lights title');
 check(/findLights\(o, redraw\)/.test(pc) && /button\('Undo'/.test(pc), 'Find my lights and Undo are kept');
-// each row (26 Oct 2026, Shawn: with every light off, each row was two slashed circles and a white dot): its own preset
-// dots, the picked-color dot and a text Off; a light that is off reads "Off"
+// each row (16 Dec 2026 redesign, fix 6: one colour picker, each light a row with its colour now and a tick): no preset
+// dots, Off or + per row; a row writes nothing by itself; a light that is off reads "Off"
 const rowSrc = body(pc, 'function lightRow(', '\n}\n');
-check(/import \{ SWATCHES \} from '\.\.\/core\/color\.js'/.test(pc) && /import \{ SWATCHES \} from '\.\.\/core\/color\.js'/.test(src('pages/headset.js')) && /SWATCHES\.map\(\(c\) => h\('button', \{ class: 'swatch pcl-preset'[\s\S]{0,240}onclick: \(\) => presetRow\(key, writes, c\)/.test(rowSrc), 'each row has the Color card presets, each writing that row only');
-check(/const presetRow = async \(key, writes, hex\) => \{[^\n]*sendWrites\(writes, hex\)/.test(pc), "a preset sends its color to the row's own writes");
-check(/const now = h\('span', \{ class: 'swatch pcl-current'/.test(rowSrc) && !/pcl-live|useRow\(/.test(rowSrc) && /pcl-paint'[^\n]*presetRow\(key, writes, pickNow\(\)\)/.test(rowSrc), 'the row ends with its current color as a plain dot, and a + sends the custom color once (27 Oct 2026)');
-check(/class: 'btn ghost small pcl-off'[^\n]*onclick: \(\) => offRow\(key, writes\) \}, 'Off'\)/.test(rowSrc) && !/offSwatch/.test(pc), 'Off is a small text button, no slashed circle');
-check(/h\('span', \{ class: 'pcl-now-off faint' \}, 'Off'\)/.test(rowSrc) && /dot\.hidden = off; offText\.hidden = !off;/.test(rowSrc), 'a light that is off shows the word Off in faint text instead of its dot');
-check(/p\.dataset\.hex === cur; p\.classList\.toggle\('on', on\)/.test(rowSrc), "the preset that equals the row's color is ringed");
+check(!/SWATCHES|pcl-preset|pcl-paint|pcl-off|presetRow|offRow/.test(pc), 'no per-row colour dots, Off or + buttons left (one picker)');
+check(/tickSwitch\(\(\) => pcTicked\(key\)/.test(rowSrc) && !/sendWrites|env\.api/.test(rowSrc) && !/sendWrites|env\.api/.test(body(pc, 'function setTick', '\n}\n')), 'a row has a tick, and a tick writes nothing');
+check(/const dot = h\('span', \{ class: 'swatch pcl-current'/.test(rowSrc) && /h\('span', \{ class: 'pcl-now-off faint' \}, 'Off'\)/.test(rowSrc) && /dot\.hidden = off; offText\.hidden = !off;/.test(rowSrc), 'the row shows its colour now as a dot, or the word Off');
+// Apply to ticked: every section's All ticked is the whole PC (as before); otherwise only the ticked lights' own writes
+const apt = body(pc, 'export async function applyPcTicked', '\n}\n');
+check(/every\(\(x\) => pcTicked\(`all:\$\{x\.id\}`\)\)\) return applyPc\(hex\)/.test(apt) && /writes\.push\(\.\.\.x\.all\)/.test(apt) && /r\.leds > 0 && pcTicked\(r\.key\)\) writes\.push\(\.\.\.r\.writes\)/.test(apt) && /await sendWrites\(list, hex\)/.test(apt), 'Apply to ticked sends the colour to the ticked lights only');
+check(/applyPcTicked\(rgbToHex\(r \* k, g \* k, b \* k\)\)/.test(lighting), 'the page applies to the ticked PC lights with the brightness');
+check(!/toast\('PC lights undone', 'good'\)/.test(pc) && /if \(res\[1\] === 'good'\) \{ t\.close\(\)/.test(lighting), 'no success pop-ups on Apply or Undo');
 // an added device's color with zones is on the Apply to card, every zone set to the picked color (1 Nov 2026)
 const lp = src('pages/lighting.js');
 check(/const value = s\.zones \? Object\.fromEntries\(s\.zones\.map\(\(z\) => \[z\.value, hex\]\)\) : hex;/.test(lp) && /return \{ d, s: c\.find\(\(x\) => !x\.zones\) \|\| c\[0\] \}/.test(lp), 'a zoned color is applied to every zone; a plain one is preferred when a device has both');

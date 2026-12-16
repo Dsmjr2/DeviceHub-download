@@ -69,7 +69,8 @@ const page = async (f) => import(pathToFileURL(path.join(ROOT, 'public/pages', f
 // 7. Layout: cards under each other have the grid's gap (Laptop and PC pages); no line under a page title
 {
   check(/h\('div', \{ class: 'stack laptop-cards' \}, h\('div', \{ class: 'grid two top' \}/.test(code('public/pages/laptop.js')), 'Laptop: its cards in a stack with a gap');
-  check(/h\('div', \{ class: 'grid pc-bottom', style: \{ marginTop: '16px' \} \},\s*powerCard\(rerender\),\s*gamingCard\(rerender\),\s*replayCard\(rerender\)/.test(code('public/pages/fans.js')), 'PC: a gap above Sleep and screen, Gaming mode and Instant replay');
+  // (16 Dec 2026) the short cards stacked in one column beside Instant replay
+  check(/h\('div', \{ class: 'grid pc-bottom', style: \{ marginTop: '16px' \} \},\s*h\('div', \{ class: 'stack pc-short' \},\s*powerCard\(rerender\),\s*gamingCard\(rerender\),[\s\S]*?\),\s*replayCard\(rerender\)/.test(code('public/pages/fans.js')), 'PC: a gap above Sleep and screen, Gaming mode and Instant replay');
   check(!/topbar\('Wallpapers'[^\n]*\n\s*where,/.test(src('public/pages/wallpapers.js')) && /\n\s*where\);/.test(src('public/pages/wallpapers.js')), 'Wallpapers: where they are kept is at the bottom, not under the title');
   check(!/bk-intro/.test(src('public/pages/backups.js')), 'Backups: no line under the title');
 }

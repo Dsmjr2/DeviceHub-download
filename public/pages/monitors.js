@@ -60,18 +60,28 @@ async function set(m, feature, value, label) {
   } catch (e) { toast(`${m.name}: not changed`, 'bad', { detail: e.message }); load(true); }
 }
 
+// Brightness as the card's large figure with its slider under it (16 Dec 2026, the redesign's Tidy pick: the number
+// people glance for leads each screen). The figure mirrors the slider's own value, so a drag or a refused change that
+// puts the thumb back moves it too. Written like row() so Search still finds Monitors > Brightness (ui/find-settings.js).
+function brightRow(label, _desc, sl) {
+  const out = sl.querySelector('output');
+  const big = h('b', { class: 'mon-big', 'aria-hidden': 'true' }, out?.textContent || '—');
+  if (out) new MutationObserver(() => { big.textContent = out.textContent; }).observe(out, { childList: true, characterData: true, subtree: true });
+  return h('div', { class: 'srow mon-bright' }, h('div', { class: 'mon-bright-top' }, h('span', { class: 'srow-title mon-bright-label' }, label), big), sl);
+}
+
 function monitorCard(m) {
   // a laptop's own screen: brightness through Windows (helpers/monitor-wmi.js; 22 Oct 2026, Shawn: "on my laptop it says
   // turn on ddc/ci in this monitors menu")
   if (m.builtin) return card([icon('monitor'), h('h2', {}, m.name)],
-    row('Brightness', null, slider({ value: m.brightness.value, min: 0, max: 100, unit: '%', onCommit: (v) => set(m, 'brightness', v, `brightness ${v}`) })),
+    brightRow('Brightness', null, slider({ value: m.brightness.value, min: 0, max: 100, unit: '%', label: `${m.name} brightness`, onCommit: (v) => set(m, 'brightness', v, `brightness ${v}`) })),
     displayBlock(m, redraw));
   if (!m.ddc) return card([h('h2', {}, m.name)], h('p', { class: 'faint' }, 'No DDC/CI. Turn it on in the monitor\'s menu.'),
     displayBlock(m, redraw));
   return card([icon('monitor'), h('h2', {}, m.name)],
     // off or not answering (21 Oct 2026): its last settings stay here and changes wait for it
     m.away || m.waiting?.length ? h('p', { class: 'faint', style: { margin: '0 0 8px' } }, m.away ? 'Off: changes apply when it is on.' : 'Waiting…', m.waiting?.length ? ` Waiting: ${m.waiting.join(', ')}.` : '') : null,
-    m.brightness ? row('Brightness', null, slider({ value: m.brightness.value, min: 0, max: m.brightness.max, unit: m.brightness.max === 100 ? '%' : '', live: live(m, 'brightness'), onCommit: (v) => set(m, 'brightness', v, `brightness ${v}`) })) : null,
+    m.brightness ? brightRow('Brightness', null, slider({ value: m.brightness.value, min: 0, max: m.brightness.max, unit: m.brightness.max === 100 ? '%' : '', label: `${m.name} brightness`, live: live(m, 'brightness'), onCommit: (v) => set(m, 'brightness', v, `brightness ${v}`) })) : null,
     m.contrast ? row('Contrast', null, slider({ value: m.contrast.value, min: 0, max: m.contrast.max, unit: m.contrast.max === 100 ? '%' : '', live: live(m, 'contrast'), onCommit: (v) => set(m, 'contrast', v, `contrast ${v}`) })) : null,
     m.volume ? row('Speaker volume', null, slider({ value: m.volume.value, min: 0, max: m.volume.max, unit: m.volume.max === 100 ? '%' : '', live: live(m, 'volume'), onCommit: (v) => set(m, 'volume', v, `speaker volume ${v}`) })) : null,
     // the standard picture settings it lists (20 Oct 2026): color preset in view, the color balance folded under More

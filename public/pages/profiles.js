@@ -22,6 +22,7 @@ import { fieldOf, toEdit, fromEdit, startValue, addable, parseRef, getAt, setAt,
 
 let list = null;
 let rerender = () => {};
+let lastUsed = null;    // the profile last applied from this window (Use, the command palette): one of the "in use" hints
 let deferred = false;   // a redraw waiting for the person to finish typing in a box
 const refreshList = async () => { list = await loadProfiles(); rerender(); };
 // a box being typed in is not redrawn under the person's fingers: a redraw from outside (a device value, auto-switch)
@@ -42,6 +43,7 @@ const ui = {
   adding: null,         // the new-profile steps: { step: 'name', name, error } | { step: 'pick', name, snap, mons, added, off, error }
   focusNew: false,
   editing: null,        // { name, draft, raw: { ref: typed text }, errors: { ref: why }, error }: the card being edited
+  selected: null,       // the profile whose details show on the right (16 Dec 2026: list and details, the Glance look)
 };
 
 // when the box loses focus: redraw now, unless focus went to a control on the page (its own action redraws)
@@ -114,7 +116,7 @@ function setsLines(p, rows) {
 export async function applyWithPreview(p) {
   if (p.monitors) await loadMonitors(true);
   const rows = diff(p);
-  if (!rows.length) { toast(`Already on "${p.name}"`, 'good', { detail: 'Nothing to change.' }); return; }
+  if (!rows.length) { lastUsed = p.name; rerender(); return; }
   // an added device's rows carry their own words (title, label, values); a setting it will skip says why
   const body = h('div', { class: 'diff' }, ...rows.map((r) => (r.added ? h('div', {},
     h('span', { class: 'dev' }, r.title), h('span', {}, r.label), h('s', {}, r.fromText), icon('arrow', 'ic faint'), r.ready ? h('b', {}, r.toText) : h('span', { class: 'faint' }, `skipped: ${r.blocked}`)) : h('div', {},
@@ -125,7 +127,11 @@ export async function applyWithPreview(p) {
   if (!ok) return;
   const t = toast(`Applying "${p.name}"…`, 'busy', { ms: 0 });
   const r = await apply(p);
-  t.update(`"${p.name}" applied`, r.failed ? 'bad' : 'good', `${r.done} changed${r.failed ? `, ${r.failed} failed` : ''}${r.skipped ? `, ${r.skipped} skipped` : ''}`);
+  lastUsed = p.name;
+  // no pop-up for a plain success: the page marks it In use (16 Dec 2026 redesign); a failure or a skip still says so
+  if (!r.failed && !r.skipped) { t.close(); rerender(); return; }
+  t.update(`"${p.name}" applied`, r.failed ? 'bad' : 'info', `${r.done} changed${r.failed ? `, ${r.failed} failed` : ''}${r.skipped ? `, ${r.skipped} skipped` : ''}`);
+  rerender();
 }
 
 // ---------- saving ----------
@@ -234,12 +240,14 @@ function gamePicker(p) {
       h('div', { class: 'actions' }, button('Add', () => addGame(p, ui.pickerText), { kind: 'primary small' }), button('Cancel', () => { ui.picker = null; rerender(); }, { kind: 'ghost small' }))) : null);
 }
 
-// ---------- the cards ----------
-const startNew = () => { ui.adding = { step: 'name', name: '', error: '' }; ui.focusNew = true; ui.note = {}; rerender(); };
-function autoPanel() {
+// ---------- the list and the details (16 Dec 2026, Shawn's pick "B · Glance") ----------
+// The list on the left: each profile's name, when it turns on, and one "In use" mark. The chosen one's details on the
+// right: what it sets per device, Use, Save current, Edit, Delete. Every question is still asked inside the page.
+const startNew = () => { ui.adding = { step: 'name', name: '', error: '' }; ui.focusNew = true; ui.note = {}; ui.editing = null; rerender(); };
+function autoSwitch() {
   const on = !!auto.settings.autoSwitch;
-  return card(null, row('Switch profiles when games start', 'Uses a game\'s profile while the game runs.',
-    toggle({ value: on, label: 'Switch profiles when games start', onCommit: async (v) => { await saveSettings({ autoSwitch: v }); rerender(); } })));
+  return h('label', { class: 'prof-auto' }, h('span', {}, 'Switch when games start'),
+    toggle({ value: on, label: 'Switch profiles when games start', onCommit: async (v) => { await saveSettings({ autoSwitch: v }); rerender(); } }));
 }
 
 function confirmBox(text, yes, yesKind, onYes) {
@@ -247,7 +255,6 @@ function confirmBox(text, yes, yesKind, onYes) {
     h('div', { class: 'actions' }, button(yes, onYes, { kind: `${yesKind} small` }), button('Cancel', () => { ui.confirm = null; rerender(); }, { kind: 'ghost small' })));
 }
 
-const devicesOf = (lines) => [...new Set(lines.map((l) => l.dev))];
 const isHex = (s) => /^#[0-9a-f]{6}$/i.test(String(s || '').trim());
 const valNode = (text) => isHex(text)
   ? h('span', { class: 'prof-color-val' }, h('i', { class: 'prof-swatch', style: { background: text } }), text.toUpperCase())
@@ -256,45 +263,84 @@ const lineEl = (l) => h('div', { class: 'prof-line' },
   h('span', { class: 'prof-line-k' }, l.label),
   h('span', { class: 'prof-line-v' }, valNode(l.text), l.now && !/^now #/i.test(l.now) ? h('span', { class: 'prof-now' }, `(${l.now})`) : null));
 
-// Clean device summary chips + expandable grouped settings list
-function deviceSummary(p, dev, devLines) {
-  // Pick up to 2 key highlights for this device
-  const pick = [];
-  if (dev === 'Mouse') {
-    const stage = p.devices?.mouse?.dpiStage || 1;
-    const dpi = p.devices?.mouse?.[`dpi${stage - 1}`];
-    if (dpi) pick.push(`${num(dpi)} DPI`);
-    if (p.devices?.mouse?.pollingRate) pick.push(`${num(p.devices.mouse.pollingRate)} Hz`);
-  } else if (dev === 'Headset') {
-    const vol = p.devices?.headset?.['vol:playback'];
-    if (vol != null) pick.push(`Vol ${vol}%`);
-    const led = p.devices?.headset?.led;
-    if (led) pick.push(led === 'off' || led === '#000000' ? 'Lights off' : led);
-  } else if (dev === 'Keyboard') {
-    const eff = p.devices?.keyboard?.effect;
-    if (eff != null) pick.push(eff === 0 ? 'Lights off' : cap(EFFECTS[eff]) || `Effect #${eff}`);
-    const br = p.devices?.keyboard?.brightness;
-    if (br != null && eff !== 0) pick.push(pct255(br));
-  } else {
-    for (const l of devLines.slice(0, 2)) pick.push(`${l.label} ${l.text}`);
-  }
-  if (!pick.length) for (const l of devLines.slice(0, 2)) pick.push(`${l.label}: ${l.text}`);
-  return h('div', { class: 'prof-dev-row' },
-    h('span', { class: 'prof-dev-name' }, dev),
-    h('span', { class: 'prof-dev-vals' }, ...pick.map((x, idx) => [idx ? ' · ' : null, isHex(x) ? h('i', { class: 'prof-swatch', style: { background: x }, title: x }) : x]).flat().filter(Boolean)));
+// one profile is "in use", never two (fix 8 of the 16 Dec 2026 review: Desktop and Rob Run were both marked Active).
+// The profile auto-switch put on for a running game wins; otherwise, of the profiles the devices match now, the one
+// applied last from this window, then the "no game is running" profile, then the first.
+function inUseName(profiles) {
+  if (!profiles?.length) return null;
+  if (auto.active && profiles.some((p) => p.name === auto.active)) return auto.active;
+  const matching = profiles.filter((p) => !diff(p).some((r) => !r.blocked));
+  const names = matching.map((p) => p.name);
+  return [lastUsed, auto.settings.defaultProfile].find((n) => n && names.includes(n)) || names[0] || null;
 }
 
-function setsBlock(p, lines) {
-  if (!lines.length) return h('div', { class: 'prof-sets faint' }, 'No device settings saved yet.');
+// "When Rob Run starts", "When any game starts": the choice in plain words, for the list
+function whenText(p, use) {
+  if (use === 'named') {
+    const g = namedGames(p).map(gameTitle);
+    return !g.length ? 'When these games start' : g.length === 1 ? `When ${g[0]} starts` : g.length === 2 ? `When ${g[0]} or ${g[1]} starts` : `When ${g.length} games start`;
+  }
+  return USES.find((u) => u.value === use)?.label || '';
+}
+
+function listItem(p, inUse, chosen) {
+  const use = useOf(p, auto.settings.defaultProfile, ui.pending.has(p.name));
+  const pick = () => { ui.selected = p.name; ui.confirm = null; ui.adding = null; if (ui.editing && ui.editing.name !== p.name) ui.editing = null; rerender(); };
+  return h('button', { class: `prof-item${chosen ? ' on' : ''}`, 'aria-pressed': String(chosen), 'aria-label': `${p.name}${inUse ? ', in use' : ''}`, onclick: pick },
+    h('span', { class: 'prof-item-top' }, h('b', {}, p.name), inUse ? pill('In use', 'good') : null),
+    h('span', { class: 'prof-item-when' }, whenText(p, use)));
+}
+
+// a device's value in a few words: what that profile sets on it ("1,000 DPI · 1,000 Hz")
+function deviceWords(p, id, lines) {
+  const d = p.devices?.[id] || {};
+  const pick = [];
+  if (id === 'mouse') {
+    const dpi = d[`dpi${(d.dpiStage || 1) - 1}`];
+    if (dpi) pick.push(`${num(dpi)} DPI`);
+    if (d.pollingRate) pick.push(`${num(d.pollingRate)} Hz`);
+  } else if (id === 'headset') {
+    if (d['vol:playback'] != null) pick.push(`Volume ${d['vol:playback']}%`);
+    if (d.led) pick.push(d.led === 'off' || d.led === '#000000' ? 'Lights off' : d.led);
+  } else if (id === 'keyboard') {
+    if (d.effect != null) pick.push(d.effect === 0 ? 'Lights off' : cap(EFFECTS[d.effect]) || `Effect #${d.effect}`);
+    if (d.brightness != null && d.effect !== 0) pick.push(pct255(d.brightness));
+  }
+  if (!pick.length) for (const l of lines.slice(0, 2)) pick.push(`${l.label} ${l.text}`);
+  return h('span', { class: 'prof-dev-vals' }, ...pick.map((x, i) => [i ? ' · ' : null, isHex(x) ? h('i', { class: 'prof-swatch', style: { background: x }, title: x }) : x]).flat().filter(Boolean));
+}
+
+// Mouse, Keyboard, Headset and Monitors always (what it saves, or "not saved"); an added device when the profile has it
+function setsRows(p, lines) {
+  const rowsOut = [];
+  const notSaved = h('span', { class: 'prof-dev-vals faint' }, 'not saved');
+  for (const id of ['mouse', 'keyboard', 'headset']) {
+    const mine = p.devices?.[id] && Object.keys(p.devices[id]).length ? lines.filter((l) => l.dev === devName(id)) : [];
+    rowsOut.push(row(cap(id), null, mine.length ? deviceWords(p, id, mine) : notSaved.cloneNode(true)));
+  }
+  const monNames = Object.values(p.monitors || {}).map((m) => m?.name || 'Monitor');
+  const monLines = lines.filter((l) => monNames.includes(l.dev));
+  rowsOut.push(row('Monitors', null, monLines.length
+    ? h('span', { class: 'prof-dev-vals' }, monLines.slice(0, 2).map((l) => `${monNames.length > 1 ? `${l.dev}: ` : ''}${l.label} ${l.text}`).join(' · ') + (monLines.length > 2 ? ' …' : ''))
+    : notSaved.cloneNode(true)));
+  for (const [id, entry] of Object.entries(p.added || {})) {
+    const title = devices[id]?.adapter?.title || entry?.title || id;
+    const mine = lines.filter((l) => l.dev === title);
+    if (mine.length) rowsOut.push(row(title, null, h('span', { class: 'prof-dev-vals' }, mine.slice(0, 2).map((l) => `${l.label} ${l.text}`).join(' · '))));
+  }
+  return rowsOut;
+}
+
+function detailsList(p, lines) {
+  if (!lines.length) return null;
   const open = ui.showAll.has(p.name);
-  const devs = devicesOf(lines);
+  const groups = [...new Set(lines.map((l) => l.dev))];
   const toggleAll = () => { if (open) ui.showAll.delete(p.name); else ui.showAll.add(p.name); rerender(); };
   return h('div', { class: 'prof-sets' },
-    h('div', { class: 'prof-devs' }, ...devs.map((dev) => deviceSummary(p, dev, lines.filter((l) => l.dev === dev)))),
     h('div', { class: 'prof-sum' },
-      h('span', { class: 'faint' }, `${lines.length} saved ${lines.length === 1 ? 'setting' : 'settings'} across ${devs.length} ${devs.length === 1 ? 'device' : 'devices'}`),
+      h('span', { class: 'faint' }, `${lines.length} saved ${lines.length === 1 ? 'setting' : 'settings'}`),
       h('button', { class: 'prof-link', 'aria-expanded': String(open), 'aria-label': `Show what ${p.name} sets`, onclick: toggleAll }, open ? 'Hide details' : 'Details')),
-    open ? h('div', { class: 'prof-details' }, ...devs.map((dev) => h('div', { class: 'prof-detail-group' },
+    open ? h('div', { class: 'prof-details' }, ...groups.map((dev) => h('div', { class: 'prof-detail-group' },
       h('div', { class: 'prof-detail-head' }, dev),
       ...lines.filter((l) => l.dev === dev).map(lineEl)))) : null);
 }
@@ -309,39 +355,38 @@ function useNote(p, use, s) {
 
 const labelled = (el, text) => { el.setAttribute('aria-label', text); return el; };
 
-function profileCard(p) {
+function profileCard(p, inUse) {
   if (ui.editing?.name === p.name) return editCard(p);
   const s = auto.settings;
   const rows = diff(p);
   const readyChanges = rows.filter((r) => !r.blocked);
-  const active = !readyChanges.length;
   const use = useOf(p, s.defaultProfile, ui.pending.has(p.name));
   const lines = setsLines(p, rows);
   const asking = ui.confirm?.name === p.name ? ui.confirm.what : null;
   const note = ui.note[p.name];
   const extra = useNote(p, use, s);
-  const saved = p.savedAt && !Number.isNaN(Date.parse(p.savedAt)) ? `Updated ${new Date(p.savedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : '';
+  const saved = p.savedAt && !Number.isNaN(Date.parse(p.savedAt)) ? `Updated ${new Date(p.savedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.` : '';
   const ask = (what) => { ui.confirm = { name: p.name, what }; ui.note = {}; rerender(); };
-  return h('div', { class: `profile${active ? ' is-active' : ''}`, style: { '--pc': p.color } },
+  const differs = !inUse && readyChanges.length ? `${readyChanges.length} ${readyChanges.length === 1 ? 'setting differs' : 'settings differ'} from now.` : '';
+  return h('div', { class: 'profile prof-detail' },
     h('div', { class: 'prof-head' },
-      h('div', {}, h('h3', {}, p.name), saved ? h('span', { class: 'prof-saved' }, saved) : null),
-      active ? pill('Active', 'good') : pill(`${readyChanges.length} ${readyChanges.length === 1 ? 'differs' : 'differ'}`)),
-    h('div', { class: 'prof-use' },
-      h('div', { class: 'prof-label' }, 'Activate'),
-      dropdown({ label: `When to use ${p.name}`, value: use, options: USES, onChange: (v) => setUse(p, v) }),
-      extra ? h('div', { class: 'prof-note' }, extra) : null,
-      use === 'named' ? gamePicker(p) : null),
-    setsBlock(p, lines),
+      h('h2', {}, p.name),
+      h('div', { class: 'actions' },
+        inUse ? null : button('Use', () => { ui.note = {}; return applyWithPreview(p); }, { kind: 'primary small' }),
+        button('Save current', () => ask('save'), { kind: 'small', title: 'Update this profile with your current device settings' }),
+        button('Edit', () => startEdit(p), { kind: 'small', title: 'Change, take out or add settings' }))),
     asking === 'save' ? confirmBox('Overwrite this profile with your current device settings?', 'Save current', 'primary', () => saveHere(p))
-      : asking === 'delete' ? confirmBox(`Delete "${p.name}"?`, 'Delete', 'danger', () => deleteProfile(p))
-        : h('div', { class: 'prof-foot' },
-          active ? button('Applied', () => {}, { kind: 'ghost small', disabled: true, ic: 'check' })
-            : button('Apply profile', () => { ui.note = {}; return applyWithPreview(p); }, { kind: 'primary small' }),
-          h('div', { class: 'actions' },
-            button('Edit', () => startEdit(p), { kind: 'ghost small', title: 'Change, take out or add settings' }),
-            button('Save current',() => ask('save'), { kind: 'ghost small', title: 'Update this profile with your current device settings' }),
-            labelled(button('', () => ask('delete'), { kind: 'ghost small', ic: 'trash' }), `Delete ${p.name}`))),
-    note ? h('div', { class: `prof-note${note.kind ? ` ${note.kind}` : ''}`, role: 'status' }, note.text) : null);
+      : asking === 'delete' ? confirmBox(`Delete "${p.name}"?`, 'Delete', 'danger', () => deleteProfile(p)) : null,
+    note ? h('div', { class: `prof-note${note.kind ? ` ${note.kind}` : ''}`, role: 'status' }, note.text) : null,
+    h('div', { class: 'prof-rows' },
+      row('Turns on', null, dropdown({ label: `When to use ${p.name}`, value: use, options: USES, onChange: (v) => setUse(p, v) })),
+      extra ? h('div', { class: 'prof-note prof-use-note' }, extra) : null,
+      use === 'named' ? gamePicker(p) : null,
+      ...setsRows(p, lines)),
+    detailsList(p, lines),
+    h('div', { class: 'prof-foot' },
+      h('span', { class: 'faint' }, [saved, differs].filter(Boolean).join(' ')),
+      labelled(button('Delete', () => ask('delete'), { kind: 'ghost small danger', ic: 'trash' }), `Delete ${p.name}`)));
 }
 
 // ---------- Edit: change, take out or add a setting (28 Oct 2026) ----------
@@ -454,7 +499,7 @@ async function saveEdit() {
   try { await saveProfiles(list.map((x) => (x.name === e.name ? next : x))); } catch (x) { e.error = `Not saved: ${x?.message || 'DeviceHub did not answer'}.`; rerender(); return; }
   if (name !== e.name && auto.settings.defaultProfile === e.name) await saveSettings({ defaultProfile: name });
   const back = (await loadProfiles()).find((x) => x.name === name);   // read back what was saved
-  ui.editing = null;
+  ui.editing = null; ui.selected = name;
   if (JSON.stringify(back) === JSON.stringify(next)) say(name, 'Saved. Apply profile to use it now.');
   else say(name, 'The saved profile did not read back the same. Open Edit and check it.', 'bad');
   await refreshList();
@@ -515,7 +560,7 @@ async function flowSave() {
   // a refused save keeps the ticks on screen, and says why
   try { await saveProfiles([...others, { name: a.name, color, games: [], devices: devs, ...(Object.keys(mons).length ? { monitors: mons } : {}), ...(Object.keys(added).length ? { added } : {}), savedAt: new Date().toISOString() }]); }
   catch (e) { a.error = `Not saved: ${e?.message || 'DeviceHub did not answer'}.`; rerender(); return; }
-  ui.adding = null;
+  ui.adding = null; ui.selected = a.name;
   say(a.name, 'Saved. Pick when to use it.');
   await refreshList();
 }
@@ -625,12 +670,24 @@ export default {
     if (!monitorList() && !isDemo()) loadMonitors(false).then(() => rerender());
     if (ui.focusNew) { ui.focusNew = false; setTimeout(() => document.querySelector('#main [data-newname]')?.focus(), 0); }
 
-    return h('div', {},
-      topbar('Profiles', ui.adding ? null : button('New profile', startNew, { kind: 'primary', ic: 'plus' })),
-      h('div', { style: { marginBottom: '18px' } }, autoPanel()),
-      h('div', { style: { marginBottom: '18px' } }, gameModeCard(() => rerender())),
-      (() => { const c = makerImportCard(() => refreshList()); return c ? h('div', { style: { marginBottom: '18px' } }, c) : null; })(),
-      h('div', { class: 'profiles' }, newTile(), ...(list || []).map((p) => profileCard(p))),
-      (() => { const c = moveCard(); return c ? h('div', { style: { marginTop: '18px' } }, c) : null; })());
+    const profilesNow = list || [];
+    const inUse = inUseName(profilesNow);
+    if (!profilesNow.some((p) => p.name === ui.selected)) ui.selected = inUse || profilesNow[0]?.name || null;
+    const chosen = profilesNow.find((p) => p.name === ui.selected);
+    const right = ui.adding ? newTile()
+      : chosen ? profileCard(chosen, chosen.name === inUse)
+        : list ? h('div', { class: 'profile prof-detail prof-empty' }, h('h2', {}, 'No profiles yet'), h('p', { class: 'faint' }, 'Save what your devices are set to now, and use it again later.'),
+          h('div', { class: 'actions' }, button('New profile', startNew, { kind: 'primary small', ic: 'plus' }))) : null;
+    return h('div', { class: 'prof-page' },
+      topbar('Profiles', autoSwitch()),
+      h('div', { class: 'prof-glance' },
+        h('nav', { class: 'profile prof-list', 'aria-label': 'Profiles' },
+          ...profilesNow.map((p) => listItem(p, p.name === inUse, !ui.adding && p.name === ui.selected)),
+          h('div', { class: 'prof-new' }, button('New profile', startNew, { kind: 'ghost small', ic: 'plus' }))),
+        right),
+      h('div', { class: 'prof-more' },
+        gameModeCard(() => rerender()),
+        makerImportCard(() => refreshList()),
+        moveCard()));
   },
 };

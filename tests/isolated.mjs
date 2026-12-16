@@ -11,6 +11,7 @@
 // Then it stops exactly its own child process (by its PID) and removes the temporary copy.
 // Run: node tests/isolated.mjs   (not part of npm test)
 import { spawn, execFileSync } from 'node:child_process';
+import { launch } from './chrome-profile.mjs';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -97,9 +98,8 @@ try {
   // 5. every page in a hidden Chrome / Edge (the test's own child, not the server's), demo mode by the server's switch
   const exe = ['C:/Program Files/Google/Chrome/Application/chrome.exe', path.join(process.env.LOCALAPPDATA || '', 'Google/Chrome/Application/chrome.exe'), 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find((p) => fs.existsSync(p));
   if (exe) {
-    const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'devicehub-isolated-chrome-'));
     const dbg = 9300 + Math.floor(Math.random() * 600);
-    const c = spawn(exe, ['--headless=new', `--remote-debugging-port=${dbg}`, `--user-data-dir=${profile}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
+    const { close: closeChrome } = launch(exe, ['--headless=new', `--remote-debugging-port=${dbg}`, '--no-first-run', 'about:blank'], { prefix: 'devicehub-isolated-chrome-' });
     try {
       let t; for (let i = 0; i < 150 && !t; i++) { try { t = await (await fetch(`http://127.0.0.1:${dbg}/json`)).json(); } catch { await sleep(200); } }
       const ws = new WebSocket(t.find((x) => x.type === 'page').webSocketDebuggerUrl); await new Promise((r) => ws.addEventListener('open', r));
@@ -119,16 +119,15 @@ try {
         check(demo, `page ${pg}: not in demo mode`);
       }
       // Lighting (26 Oct 2026, Shawn: "when I change one it scrolls back to the top"): at 1650x950 the page does not
-      // scroll; giving a PC light a color, and dragging the picker by keys, keeps the same page and the card's scroll
+      // scroll; ticking a PC light and applying, and dragging the picker by keys, keeps the same page and its scroll
       await cdp('Emulation.setDeviceMetricsOverride', { width: 1650, height: 950, deviceScaleFactor: 1, mobile: false });
       errors.length = 0;
       await cdp('Page.navigate', { url: `${BASE}/#/lighting` }); await sleep(2500);
       const lit = (await cdp('Runtime.evaluate', { returnByValue: true, awaitPromise: true, expression: `(async () => {
-        const main = document.querySelector('#main'), page = main.firstElementChild, panel = document.querySelector('.light-pc > .panel');
+        const main = document.querySelector('#main'), page = main.firstElementChild, panel = document.querySelector('.light-pc');
         const fits = document.documentElement.scrollHeight <= innerHeight && main.scrollHeight <= main.clientHeight + 1;
-        page.dataset.kept = '1'; panel.scrollTop = 120; const scroll = panel.scrollTop;
-        const row = document.querySelector('.pcl-sec[data-sec="fans"] .pcl-rows .pcl-row');
-        const cur = (r) => r.querySelector('.pcl-current').style.getPropertyValue('--s');
+        page.dataset.kept = '1'; const scroll = main.scrollTop;
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         // the picker moves its big swatch (keyboard), and stays focused
         const hue = document.querySelector('.cp-hue'); hue.focus();
         const big0 = getComputedStyle(document.querySelector('.cp-big')).backgroundColor;
@@ -137,25 +136,31 @@ try {
         await new Promise((r) => setTimeout(r, 300));
         const follows = getComputedStyle(document.querySelector('.cp-big')).backgroundColor !== big0;
         const focus = document.activeElement === hue;
-        // each row: its own preset dots, a text Off, and its current color as a plain dot (27 Oct 2026: nothing to click)
+        // each light is a row with its colour now and a tick (16 Dec 2026, fix 6): untick All fans, tick Fan header 1 only,
+        // Apply to ticked colours that light only, with no pop-up
+        document.querySelector('.pcl-row[data-key="all:fans"] .switch').click(); await wait(50);
         const rows = [...document.querySelectorAll('.pcl-sec[data-sec="fans"] .pcl-rows .pcl-row')], other = rows[1];
-        const presets = rows.every((r) => r.querySelectorAll('.pcl-preset').length === 10 && r.querySelector('span.pcl-current') && !r.querySelector('button.pcl-current') && r.querySelector('.pcl-off')?.textContent === 'Off');
-        const before = cur(row);
-        other.querySelector('.pcl-preset[data-hex="#3ddc97"]').click();
-        const preset = cur(other).toLowerCase() === '#3ddc97' && other.querySelector('.pcl-preset[data-hex="#3ddc97"]').classList.contains('on') && cur(row) === before;
-        other.querySelector('.pcl-off').click();
-        const offText = other.querySelector('.pcl-now-off').offsetParent !== null && other.querySelector('.pcl-current').classList.contains('off') && other.querySelector('.pcl-off').classList.contains('on');
-        return { fits, kept: main.firstElementChild.dataset.kept === '1' && panel.isConnected, scroll: panel.scrollTop === scroll, follows, focus, presets, preset, offText };
+        const cur = (r) => r.querySelector('.pcl-current').style.getPropertyValue('--s');
+        const presets = rows.length === 2 && rows.every((r) => r.querySelector('.switch') && r.querySelector('span.pcl-current') && !r.querySelector('.pcl-preset, .pcl-off, .pcl-paint'));
+        rows[0].querySelector('.switch').click();
+        for (const k of ['all:ram', 'all:gpu', 'all:board']) document.querySelector('.pcl-row[data-key="' + k + '"] .switch')?.click();
+        for (const id of ['keyboard', 'headset']) document.querySelector('.lrow[data-dev="' + id + '"] .switch')?.click();
+        await wait(50);
+        const before = cur(other), first = cur(rows[0]);
+        [...document.querySelectorAll('.btn')].find((x) => x.textContent.trim() === 'Apply').click(); await wait(800);
+        const preset = cur(rows[0]) !== first && cur(other) === before;
+        const offText = !document.querySelector('.toast.good');
+        return { fits, kept: main.firstElementChild.dataset.kept === '1' && panel.isConnected, scroll: main.scrollTop === scroll, follows, focus, presets, preset, offText };
       })()` })).result?.result?.value;
       const litR = lit || null;
       check(!errors.length, `lighting: ${[...new Set(errors)].join(' | ')}`);
       check(litR && litR.fits, `lighting: the page scrolls at 1650x950 (${JSON.stringify(litR)})`);
       check(litR && litR.kept && litR.scroll, `lighting: a color change redrew the page or lost the card's scroll (${JSON.stringify(litR)})`);
       check(litR && litR.follows && litR.focus, `lighting: the picker did not move, or lost focus (${JSON.stringify(litR)})`);
-      check(litR && litR.presets && litR.preset && litR.offText, `lighting: a row's presets, its preset write or its Off text are wrong (${JSON.stringify(litR)})`);
+      check(litR && litR.presets && litR.preset && litR.offText, `lighting: a row's tick, Apply to ticked or the no-pop-up rule is wrong (${JSON.stringify(litR)})`);
       ws.close();
       console.log(`opened ${pages.length} pages in ${path.basename(exe)} (demo mode)`);
-    } finally { c.kill(); await sleep(500); try { fs.rmSync(profile, { recursive: true, force: true }); } catch {} }
+    } finally { closeChrome(); }
   } else console.log('pages in a browser: skipped (no Chrome or Edge)');
 
   // 6. give the background timers a server would start (monitors 5 s, brand 5 s, ...) time to show, then look

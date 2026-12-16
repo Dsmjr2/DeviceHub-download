@@ -20,7 +20,7 @@
 // 1 Nov 2026 (docs/handoff/learned-extras.md): A setting is missing? also adds what it learns to the device's driver
 // (beside it for a driver written as code), read-only until Turn on settings; the recordings still go to Shawn.
 // 2 Nov 2026: only when the person presses Save on the Sent step (saveStep); nothing is saved or installed before.
-import { h } from '../ui/dom.js';
+import { h, icon } from '../ui/dom.js';
 import { card, row, segmented, button } from '../ui/controls.js';
 import { installerButton } from '../ui/installer-button.js';
 import { isDemo, devices } from '../core/devices.js';
@@ -281,8 +281,15 @@ function pickStep() {
       ...d.askKind.options.map((o) => button(o.label, () => { st.kindFor[`${d.vid}:${d.pid}`] = o.value; redrawPage(); }, { kind: 'ghost small' })))
       : button(st.busy ? 'Starting…' : 'Learn it', () => startAuto(d), { kind: primary(d) || d === only ? 'primary small' : 'ghost small', ic: 'plug', disabled: st.busy }));
   const openPage = (d) => { location.hash = runningCopy(d)?.page || d.ready?.page || '#/setup'; };
+  // nothing to learn (16 Dec 2026 redesign, Glance): one state row under the three steps, Look again its main button
+  const nothing = !learnable.length && !(st.error || st.why?.length);
   return h('div', {},
-    card([h('h2', {}, learnable.length ? 'Pick the device to learn' : 'Nothing to learn')],
+    nothing ? h('div', { class: 'panel learn-state' },
+      h('span', { class: 'learn-state-dot', 'aria-hidden': 'true' }),
+      h('div', { class: 'grow' }, h('h2', {}, 'Nothing new plugged in'),
+        h('small', {}, st.want && !wanted ? 'That device is not plugged in, or has nothing to learn.' : working.length ? 'Every device here already works. Plug in a new one, then look again.' : 'Nothing here needs learning. Plug in a new device, then look again.')),
+      button('Look again', loadDevices, { kind: 'primary small', ic: 'refresh' }))
+    : card([h('h2', {}, learnable.length ? 'Pick the device to learn' : 'Nothing to learn')],
       learnable.length ? null : p(working.length ? 'Everything here already works. Plug in a new device, then press Look again.' : 'Nothing here needs learning. Plug in a new device, then press Look again.'),
       st.want && !wanted ? faint('That device is not plugged in, or has nothing to learn.') : null,
       ...learnable.map(learnRow),
@@ -1040,6 +1047,33 @@ function style() {
 `));
 }
 
+// The three steps across the top (16 Dec 2026 redesign, Shawn's pick "Glance"): plug it in, change its settings in the
+// maker's app while DeviceHub listens, save. Which one is current comes from the wizard's own state; drawing them
+// changes nothing in the wizard (it stays read-only toward the device).
+const STEPS = [
+  ['Plug it in', 'A mouse, keyboard or headset DeviceHub can\'t control yet.'],
+  ['Change settings in its app', 'DeviceHub listens while you change one at a time.'],
+  ['Save', 'It gets a page with its own settings.'],
+];
+function currentStep() {
+  if (st.step === 'auto') {
+    const ph = auto.s?.phase;
+    return ph === 'done' || ph === 'save' ? 3 : ['failed', 'stopped', 'idle'].includes(ph) || !ph ? 1 : 2;
+  }
+  if (st.step === 'pick' || st.step === 'other') return 1;
+  if (['driver', 'saved', 'sent'].includes(st.step)) return 3;
+  return 2;
+}
+function stepsStrip() {
+  const now = currentStep();
+  return h('ol', { class: 'learn-steps', 'aria-label': 'Steps' }, ...STEPS.map(([t, line], i) => {
+    const n = i + 1, state = n === now ? 'now' : n < now ? 'done' : 'later';
+    return h('li', { class: `learn-step ${state}`, 'aria-current': state === 'now' ? 'step' : null },
+      h('span', { class: 'learn-step-n', 'aria-hidden': 'true' }, state === 'done' ? icon('check') : String(n)),
+      h('div', {}, h('b', {}, t), h('small', {}, line)));
+  }));
+}
+
 export default {
   id: 'learn', title: 'Learn a device', icon: 'plug',
   // the device list redraws when a device's state changes (which driver runs it, its next step); nowhere else, so a
@@ -1052,12 +1086,11 @@ export default {
     if (st.step === 'pick') resumeAuto();
     const body = { sent: sentStep, auto: autoStep, pick: pickStep, plan: planStep, ready: readyStep, starting: startingStep, take: takeStep, found: foundStep, driver: driverStep, saved: savedStep, other: otherStep, driving: drivingStep, change: changeStep }[st.step] || pickStep;
     return h('div', {}, head,
-      isDemo() ? faint('Demo: nothing is saved.') : null,
       putBackNote(),
+      stepsStrip(),
       body(),
       st.step !== 'pick' && st.step !== 'saved' && st.step !== 'other' && st.step !== 'auto' && st.server?.active ? h('div', { class: 'actions', style: { marginTop: '12px' } },
-        button('Stop learning', () => run('quit', {}, () => { Object.assign(st, { step: 'pick', server: null, devices: null, plan: null, queue: null, change: null }); }), { kind: 'ghost small' })) : null,
-      // what this page is for, once, at the bottom (11 Nov 2026 polish: it sat under the title)
-      st.step === 'pick' ? p('Adds a mouse, keyboard or headset that DeviceHub cannot control yet.', 'faint') : null);
+        button('Stop learning', () => run('quit', {}, () => { Object.assign(st, { step: 'pick', server: null, devices: null, plan: null, queue: null, change: null }); }), { kind: 'ghost small' })) : null);
+    // (what this page is for now sits in step 1's card; 16 Dec 2026: it was printed outside, under the card)
   },
 };

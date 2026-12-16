@@ -6,7 +6,7 @@ import { toast } from '../ui/overlay.js';
 import { artOf } from '../ui/art.js';
 
 export const STATUS = {
-  connected: ['Connected', 'good'], asleep: ['Asleep', 'warn'], connecting: ['Connecting', 'accent'],
+  connected: ['Connected', 'good'], asleep: ['Asleep', ''], connecting: ['Connecting', 'accent'],   // asleep is grey, not amber (16 Dec 2026, fix 3)
   // not plugged in, not found and could-not-reach all read the same, calmly (19 Oct 2026: "Error" in red was too much)
   missing: ['Not connected', ''], idle: ['Not connected', ''], error: ['Not connected', ''],
 };
@@ -19,11 +19,57 @@ export function awayBanner(d, { off } = {}) {
   const kind = d.adapter.kind.toLowerCase(), w = d.waiting || [];
   const away = isAway(d) || off;
   if (!away && !w.length) return null;
-  const what = d.status === 'missing' ? `The ${kind} is unplugged` : off ? `The ${kind} is off` : `The ${kind} is asleep`;
-  return h('div', { class: 'banner' }, icon('sleep'), h('div', { class: 'grow' },
+  const what = d.status === 'missing' ? 'Unplugged' : off ? 'Off' : 'Asleep';
+  // a quiet grey line by the title, not a banner (16 Dec 2026 redesign: "off" is not a fault, fix 3)
+  return h('p', { class: 'away-line', role: 'status' }, h('i'),
     h('b', {}, away ? what : `Waiting for the ${kind}`),
-    h('small', {}, w.length ? `Waiting: ${w.map((c) => `${c.label} → ${c.display}`).join(', ')}. Applied when it is back.`
-      : 'Changes apply when it is back.')));
+    h('span', {}, w.length ? `Waiting: ${w.map((c) => `${c.label} → ${c.display}`).join(', ')}. Applied when it is back.`
+      : 'Changes apply when it is back.'));
+}
+
+// The device page's summary (16 Dec 2026 redesign, fix 4): the title, its figures and a row of section names stay at the
+// top while the page scrolls; a section name jumps to its card. The row is made from the page's own card titles once
+// the page is on screen, so every device page (added ones too) gets it without listing its cards.
+// the jump row marks the section at the top of the view: one scroll listener on the scroller, looked up fresh each time
+function spyJumps() {
+  const main = document.querySelector('main');
+  if (!main || main._jumpSpy) return;
+  let queued = false;
+  const mark = () => {
+    queued = false;
+    const nav = main.querySelector('.dev-summary .jumps');
+    if (!nav || nav.hidden) return;
+    const top = main.getBoundingClientRect().top + (nav.closest('.dev-summary')?.offsetHeight || 0) + 24;
+    const btns = [...nav.children];
+    const panels = btns.map((b) => [...main.querySelectorAll('.panel > .panel-head h2')].find((t) => t.textContent === b.textContent && !t.closest('.dev-summary'))?.closest('.panel'));
+    // cards side by side share a top: the first of them is the one marked
+    let at = 0, best = -Infinity;
+    panels.forEach((p, i) => { const y = p?.getBoundingClientRect().top; if (y != null && y <= top && y > best + 2) { at = i; best = y; } });
+    if (main.scrollTop + main.clientHeight >= main.scrollHeight - 4) at = btns.length - 1;
+    btns.forEach((b, i) => (i === at ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current')));
+  };
+  main._jumpSpy = () => { if (!queued) { queued = true; requestAnimationFrame(mark); } };
+  main.addEventListener('scroll', main._jumpSpy, { passive: true });
+  main._jumpSpy();
+}
+
+export function devSummary(head, ...parts) {
+  const nav = h('nav', { class: 'jumps', 'aria-label': 'Sections' });
+  let tries = 0;
+  const fill = () => {
+    const page = nav.closest('.page');
+    if (!page) { if (++tries < 40) requestAnimationFrame(fill); return; }
+    const seen = new Set();
+    const heads = [...page.querySelectorAll('.panel > .panel-head h2')].filter((t) => !t.closest('.dev-summary') && t.offsetParent !== null && !seen.has(t.textContent) && seen.add(t.textContent));
+    nav.replaceChildren(...heads.map((t) => h('button', { class: 'jump', onclick: () => t.closest('.panel').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }) }, t.textContent)));
+    nav.hidden = heads.length < 3;
+    document.querySelector('main')?._jumpSpy?.();
+    const sum = nav.closest('.dev-summary');
+    if (sum) page.style.setProperty('--sum-h', `${Math.round(sum.offsetHeight)}px`);
+  };
+  requestAnimationFrame(fill);
+  requestAnimationFrame(spyJumps);
+  return h('div', { class: 'dev-summary' }, head, ...parts.filter(Boolean), nav);
 }
 
 // Undo (21 Oct 2026): puts back the last change made on this device's page; pressed again, the one before

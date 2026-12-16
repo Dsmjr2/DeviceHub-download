@@ -87,12 +87,13 @@ export function acerCard({ redraw = () => {} } = {}) {
   const rows = r ? [
     ['CPU', deg(r.cpuC), rpm(r.cpuFanRpm)], ['Graphics card', deg(r.gpuC), rpm(r.gpuFanRpm)], ['Inside the case', deg(r.systemC), null],
   ].filter(([, t, f]) => t != null || f != null) : [];
+  // two columns: the readings, and the two controls (16 Dec 2026, the redesign's Tidy pick; one column when narrow)
   return s.el = card([h('h2', {}, 'Fans and charging')],
-    ...rows.map(([name, t, f]) => row(name, f ? `Fan ${f}` : null, h('b', {}, t ?? '—'))),
-    c ? row('Fan mode', c.fans === 'max' ? 'Back to Auto when you press Auto, quit DeviceHub, restart, or after 4 hours.' : 'Max runs both fans at full speed. The laptop still protects itself from heat.',
+    h('div', { class: 'acer-cols' }, h('div', { class: 'acer-col' }, ...rows.map(([name, t, f]) => row(name, f ? `Fan ${f}` : null, h('b', {}, t ?? '—')))),
+    h('div', { class: 'acer-col' }, c ? row('Fan mode', c.fans === 'max' ? 'Back to Auto when you press Auto, quit DeviceHub, restart, or after 4 hours.' : 'Max runs both fans at full speed. The laptop still protects itself from heat.',
       segmented({ value: c.fans, options: FAN_MODES, disabled: !!s.writing || !c.fans, onCommit: (m) => write(m === 'max' ? 'fans-max' : 'fans-auto', redraw) })) : null,
     c && c.health != null ? row('Charge limit', 'Stops charging at about 80% while plugged in, so the battery lasts longer.',
-      toggle({ value: c.health, label: 'Charge limit', disabled: !!s.writing, onCommit: (on) => write(on ? 'health-on' : 'health-off', redraw) })) : null,
+      toggle({ value: c.health, label: 'Charge limit', disabled: !!s.writing, onCommit: (on) => write(on ? 'health-on' : 'health-off', redraw) })) : null)),
     s.writing ? h('small', { class: 'faint' }, 'Changing…') : null,
     s.note ? h('div', { class: `gh-note ${s.note.ok ? 'good' : 'bad'}` }, s.note.text) : null,
     ...v.lines.map((l) => (v.uac ? h('div', { class: 'uac-wait', role: 'status' }, l) : h('p', { class: 'faint', style: { margin: '6px 0 0' } }, l))),

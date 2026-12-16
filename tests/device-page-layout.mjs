@@ -49,7 +49,7 @@ check(/if \(mode === 'generic'\) return generic\?\.bt \? btBatteryFor\(await btL
 
 const page = src('public/pages/my-device.js');
 // the figures at the top of an added device's page (heroStats): battery, then readings in the tile's order
-check(/return h\('div', \{\}, head, awayBanner\(d\), heroStats\(d\), turnOnBanner/.test(page) && /for \(const x of tileOrder\(a\.kind \|\| '', list\)\)/.test(page) && /if \(out\.length >= 5\) break;/.test(page), 'an added device\'s page leads with its battery and up to four readings, in the tile\'s order');
+check(/return h\('div', \{\}, devSummary\(head, awayBanner\(d\), heroStats\(d\)\), turnOnBanner/.test(page) && /for \(const x of tileOrder\(a\.kind \|\| '', list\)\)/.test(page) && /if \(out\.length >= 5\) break;/.test(page), 'an added device\'s page leads with its battery and up to four readings, in the tile\'s order');
 // the DPI in use (a review, 1 Nov 2026: ASUS reports dpi1..4 and no dpi; ROCCAT dpiStage and no dpi)
 check(dpiInUse({ dpi: 1600, dpi1: 800 }) === 1600, 'its own dpi first');
 check(dpiInUse({ dpiStage: 2, dpiStage1: 800, dpiStage2: 1600 }) === 1600 && dpiInUse({ dpiStage: 3, dpi3: 3200 }) === 3200, 'else the stage in use');

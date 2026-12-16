@@ -3,9 +3,8 @@
 // 2026, 18e803f), a switch flipped in demo says Windows was not changed, and a page clicked in demo opens nothing.
 // Demo only: nothing in Windows is read or written. Skipped, not failed, when DeviceHub is not running or no Chrome.
 // Run: node tests/windows-card.mjs   (DEVICEHUB_PORT, DEVICEHUB_CHROME as in tests/pages.mjs)
-import { spawn } from 'node:child_process';
+import { launch } from './chrome-profile.mjs';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 
 const PORT = Number(process.env.DEVICEHUB_PORT || 5577), BASE = `http://127.0.0.1:${PORT}`;
@@ -18,9 +17,8 @@ if (typeof WebSocket === 'undefined') { console.log('windows-card: skipped (this
 
 const fails = [];
 const check = (ok, what) => { if (!ok) fails.push(what); };
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'devicehub-test-'));
 const dbg = 9300 + Math.floor(Math.random() * 600);
-const c = spawn(exe, ['--headless=new', `--remote-debugging-port=${dbg}`, `--user-data-dir=${profile}`, '--no-first-run', ...(process.env.DEVICEHUB_CHROME ? ['--no-sandbox'] : []), 'about:blank'], { stdio: 'ignore' });
+const { c, close: closeChrome } = launch(exe, ['--headless=new', `--remote-debugging-port=${dbg}`, '--no-first-run', ...(process.env.DEVICEHUB_CHROME ? ['--no-sandbox'] : []), 'about:blank']);
 let t; for (let i = 0; i < 150 && !t; i++) { try { t = await (await fetch(`http://127.0.0.1:${dbg}/json`)).json(); } catch { await sleep(200); } }
 const ws = new WebSocket(t.find((x) => x.type === 'page').webSocketDebuggerUrl); await new Promise((r) => ws.addEventListener('open', r));
 let n = 0; const w = new Map(); const errors = [];
@@ -53,7 +51,7 @@ try {
   await ev(`[...document.querySelectorAll('[data-windows-card] .win-pages button')].find((b) => b.textContent === 'Sound').click()`);
   check(await until(`/Demo: nothing is opened/.test(document.querySelector('[data-windows-card]')?.textContent || '')`), 'a page in demo: "nothing is opened"');
   check(!errors.length, `no script error (${[...new Set(errors)].join(' | ')})`);
-} finally { ws.close(); c.kill(); try { fs.rmSync(profile, { recursive: true, force: true }); } catch {} }
+} finally { ws.close(); closeChrome(); }
 
 if (fails.length) { console.log(`windows-card: ${fails.length} failed`); for (const f of fails) console.log('  FAIL', f); process.exit(1); }
 console.log('windows-card: all checks passed');

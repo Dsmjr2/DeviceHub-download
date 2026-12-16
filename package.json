@@ -193,7 +193,8 @@
       "tests/camera.mjs",
       "tests/eqapo-devices.mjs",
       "tests/pc-sensors.mjs",
-      "tests/windows-quick.mjs"
+      "tests/windows-quick.mjs",
+      "tests/chrome-profiles.mjs"
     ],
     "live": [
       "tests/release-signing.mjs",

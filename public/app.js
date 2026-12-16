@@ -157,7 +157,48 @@ function buildRail() {
     h('div', { class: 'rail-foot' },
       h('button', { class: 'cmd-hint', onclick: openPalette }, icon('search'), h('span', {}, 'Search'))),
   );
+  buildTabbar(navBtn);
   paintRail();
+}
+
+// Phone width (16 Dec 2026 redesign, fix 9: the top icon rail cut its last icon off): five named tabs along the bottom.
+// Devices and More open a short sheet with the sidebar's own entries (same buttons, same order); the rail stays for
+// wider windows. Shown by CSS below 820px only.
+const TAB_PC = ['fans', 'laptop', 'lighting', 'monitors', 'wallpapers'];
+function buildTabbar(navBtn) {
+  let bar = $('#tabbar');
+  if (!bar) { bar = h('nav', { id: 'tabbar', class: 'tabbar', 'aria-label': 'Main' }); document.body.append(bar); }
+  const tokens = railTokens().filter((t) => !isGroup(t));
+  const devs = tokens.filter((t) => PAGES.find((p) => p.id === t)?.device);
+  const more = tokens.filter((t) => !devs.includes(t) && !['overview', 'fans', 'profiles'].includes(t));
+  const sheet = (ids) => {
+    $('#tab-sheet')?.close?.();
+    const close = () => { $('#tab-sheet')?.remove(); document.removeEventListener('keydown', esc); };
+    const esc = (e) => { if (e.key === 'Escape') close(); };
+    const box = h('div', { id: 'tab-sheet', class: 'tab-sheet', onclick: (e) => { if (e.target === box || e.target.closest('.nav')) close(); } },
+      h('div', { class: 'tab-sheet-box', role: 'menu' }, ...ids.map((id) => PAGES.find((p) => p.id === id)).filter((p) => p && shown(p)).map(navBtn)));
+    box.close = close;
+    document.body.append(box);
+    document.addEventListener('keydown', esc);
+    paintRail();
+    box.querySelector('.nav:not([hidden])')?.focus();
+  };
+  const tab = (key, label, ic, run) => h('button', { class: 'tab', dataset: { tab: key }, onclick: run }, icon(ic), h('span', {}, label));
+  bar.replaceChildren(
+    tab('overview', 'Overview', 'overview', () => go('overview')),
+    tab('devices', 'Devices', 'mouse', () => (devs.length === 1 ? go(devs[0]) : sheet(devs))),
+    tab('fans', 'PC', 'fan', () => go('fans')),
+    tab('profiles', 'Profiles', 'profiles', () => go('profiles')),
+    tab('more', 'More', 'settings', () => sheet(more)));
+  bar.dataset.devs = devs.join(' ');
+  bar.dataset.more = more.join(' ');
+}
+function paintTabbar() {
+  const bar = $('#tabbar');
+  if (!bar) return;
+  const id = current?.id || 'overview';
+  const key = ['overview', 'fans', 'profiles'].includes(id) ? id : (bar.dataset.devs || '').split(' ').includes(id) ? 'devices' : 'more';
+  bar.querySelectorAll('.tab').forEach((t) => { const on = t.dataset.tab === key; t.classList.toggle('active', on); if (on) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current'); });
 }
 
 // The shield on Backups: green when DeviceHub made a backup in the last 10 minutes (every change makes one), grey
@@ -325,8 +366,9 @@ function paintRail() {
   const shown = new Set(shownDevices().map((d) => d.id));
   document.querySelectorAll('.nav .dot[data-dev]').forEach((dot) => { dot.closest('.nav').hidden = !shown.has(dot.dataset.dev); });
   emptyLabels();
-  // green connected, yellow asleep, red when it cannot be used: not connected, or the headset switched off with only its
-  // receiver plugged in (Shawn, 21 Oct 2026)
+  paintTabbar();
+  // green connected; off, asleep or not plugged in grey; red only for an error (16 Dec 2026 redesign, fix 3: a headset
+  // that is simply switched off is not a fault). The class still names the state; the colours are in style.css.
   document.querySelectorAll('.nav .dot').forEach((dot) => {
     const d = devices[dot.dataset.dev], st = d?.status || 'idle';
     dot.className = `dot ${st === 'connected' && d.id === 'headset' && d.values && d.values.headsetOn === false ? 'off' : st}`;

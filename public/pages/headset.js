@@ -9,7 +9,7 @@ import { env } from '../core/env.js';
 import { showPicker, isJack } from '../core/headset-pick.js';
 import { headsetArt, genericArtFor } from '../ui/art.js';
 import { meter, micState } from '../ui/gauges.js';
-import { topbar, connectState, deviceActions, vendorNote, kv, statusPill, isAway, awayBanner, undoButton } from './common.js';
+import { topbar, connectState, deviceActions, vendorNote, kv, statusPill, isAway, awayBanner, undoButton, devSummary } from './common.js';
 import { setGlow } from '../core/theme.js';
 import { eqPanel, soundTools } from './eq-panel.js';
 import { micMeter } from './mic-meter.js';
@@ -121,7 +121,7 @@ export default {
     const direct = a.mode === 'direct';
     // any other USB headset (headset-adapter.js): its sound features only, under its own name
     const generic = a.mode === 'generic';
-    const head = topbar(a.title, h('div', { class: 'chips' }, headsetPicker(a, redraw), undoButton(dev), dev.status === 'connected' && !dev.values?.headsetOn ? pill('headset off', 'warn') : statusPill(dev)));
+    const head = topbar(a.title, h('div', { class: 'chips' }, headsetPicker(a, redraw), undoButton(dev), dev.status === 'connected' && !dev.values?.headsetOn ? pill('Off') : statusPill(dev)));
     if (dev.status !== 'connected' && !(isAway(dev) && a.endpoints)) {
       return h('div', {}, head, connectState(dev, 'Plug in your headset or its USB receiver and switch it on.'));
     }
@@ -132,11 +132,12 @@ export default {
     const own = generic ? ownHeadset(a) : null;
     const batSrc = dev.battery?.percent != null ? dev : own?.battery?.percent != null ? own : dev;
     const bat = batSrc.battery?.percent;
-    return h('div', {}, head, awayBanner(dev),
-      // headset off: one clear line, no stale numbers (Shawn, 19 Oct 2026: "why are these displayed when the headset
-      // isnt even on?")
-      h('section', { class: `hero${v.headsetOn ? '' : ' off'}` },
-        v.headsetOn ? h('div', {},
+    const off = dev.status === 'connected' && !v.headsetOn;
+    return h('div', {}, devSummary(head, awayBanner(dev, { off }),
+      // headset off: the grey line by the title says so, and no stale numbers (Shawn, 19 Oct 2026: "why are these
+      // displayed when the headset isnt even on?"; 16 Dec 2026 redesign: no "Headset off" block)
+      h('section', { class: `hero${off ? ' off' : ''}` },
+        !v.headsetOn ? h('div', {}) : h('div', {},
           h('div', { class: 'hero-stats' },
             bat != null ? batteryCell({ id: batSrc.id || 'headset', percent: bat, charging: !!batSrc.battery?.charging || /cable/i.test(batSrc.info?.Control || ''), big: true }) : null,
             meter({ ic: 'volume', pct: v['vol:playback'], value: v['vol:playback'] != null ? `${v['vol:playback']}%` : '—', label: 'volume', big: true }),
@@ -145,10 +146,9 @@ export default {
             micState({ on: v['prop:micEnabled'] ?? (generic && typeof v['mute:recording'] === 'boolean' ? !v['mute:recording'] : undefined), big: true }),
             // no sidetone level known (any headset; the HS80 while iCUE runs reports only on/off, shown in the Sound card):
             // no bar, rather than an empty bar and "—" beside a Sidetone row that says On
-            v.sidetone == null ? null : meter({ ic: 'ear', pct: v.sidetoneOn === false ? 0 : v.sidetone, value: v.sidetone == null ? '—' : v.sidetoneOn === false ? 'Off' : `${v.sidetone}%`, label: 'sidetone', big: true })))
-        : h('div', { class: 'hero-off' }, icon('sleep'), h('div', {}, h('b', {}, 'Headset off'))),
+            v.sidetone == null ? null : meter({ ic: 'ear', pct: v.sidetoneOn === false ? 0 : v.sidetone, value: v.sidetone == null ? '—' : v.sidetoneOn === false ? 'Off' : `${v.sidetone}%`, label: 'sidetone', big: true }))),
         // another headset: a plain headset outline in its color, not the HS80's picture
-        generic ? h('div', { class: 'hero-art generic-art' }, genericArtFor.headset('headset')) : h('div', { class: `hero-art${v['prop:micEnabled'] === false ? ' mic-muted' : ''}`, style: v.led ? { '--glowc': v.led } : null }, headsetArt())),
+        generic ? h('div', { class: 'hero-art generic-art' }, genericArtFor.headset('headset')) : h('div', { class: `hero-art${v['prop:micEnabled'] === false ? ' mic-muted' : ''}`, style: v.led ? { '--glowc': v.led } : null }, headsetArt()))),
       h('div', { class: 'grid two' },
         // Sound: the sliders first, then the on/off switches
         card([h('h2', {}, 'Sound')],
@@ -160,7 +160,7 @@ export default {
           has('playback') ? row('Mute sound', null, toggle({ value: v['mute:playback'], label: 'Mute output', onCommit: (on) => set('mute:playback', on, 'Output', on ? 'muted' : 'on') })) : null,
           has('recording') ? row('Mute mic', null, toggle({ value: v['mute:recording'], label: 'Mute mic', onCommit: (on) => set('mute:recording', on, 'Mic (Windows)', on ? 'muted' : 'on') })) : null,
           // while iCUE runs, what it reports that DeviceHub cannot change
-          ...(direct ? [] : ICUE_ROWS.filter(([k]) => props[k] && !props[k].canWrite && k !== 'micEnabled').map(([k, label, show]) => row(label, 'Reported by iCUE.', pill(show(v[`prop:${k}`]), v[`prop:${k}`] ? 'good' : ''))))),
+          ...(direct ? [] : ICUE_ROWS.filter(([k]) => props[k] && !props[k].canWrite && k !== 'micEnabled').map(([k, label, show]) => row(label, 'Reported by iCUE.', h('span', { class: 'muted' }, show(v[`prop:${k}`])))))),
         // Lights & power, with Mic check under it (the two columns balance)
         h('div', { class: 'stack' }, generic ? genericCard(a, redraw) : card([h('h2', {}, 'Lights & power')],
           row('Headset color', null, h('div', { class: 'swatches compact' },

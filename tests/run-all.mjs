@@ -13,6 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
+import { sweepOld } from './chrome-profile.mjs';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 
@@ -29,6 +30,8 @@ if (only.length) list = [...testFiles.offline, ...testFiles.live].filter((f) => 
 const unknown = only.filter((n) => !list.some((f) => path.basename(f, '.mjs') === n));
 if (unknown.length || !list.length) { console.log(`No such test file in package.json testFiles: ${unknown.join(', ') || '(none listed)'}`); process.exit(1); }
 const TIMEOUT = 5 * 60 * 1000;
+// test browser profiles a killed run left in %TEMP% (tests/chrome-profile.mjs), older than a day
+{ const gone = sweepOld(); if (gone) console.log(`removed ${gone} old test browser profile${gone === 1 ? '' : 's'} from the temp folder`); }
 const JOBS = jobsAt >= 0 ? Math.max(1, Math.min(8, Number(args[jobsAt + 1]) || 1)) : Math.max(1, Math.min(8, Math.floor(os.cpus().length / 2)));
 const TIMES = path.join(os.tmpdir(), 'devicehub-test-times.json');
 let times = {};

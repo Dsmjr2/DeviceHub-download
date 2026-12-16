@@ -1,8 +1,10 @@
 {
-  "version": "1.90",
-  "commit": "46a05e805f65a7ec20a2e32da703925fcc916ae2",
+  "version": "1.91",
+  "commit": "0beba0930b4b43eadd25508cfdab1b4084e39a56",
   "notes": [
-    "Overview tiles open their page on click; small view removed",
-    "C# helper frozen as basic mode; new helper features go in Rust only"
+    "Redesign: review fixes",
+    "Redesign: polish after review",
+    "Redesign: desk map Overview and Lighting, Glance Profiles and Learn…",
+    "Redesign: style blocks"
   ]
 }

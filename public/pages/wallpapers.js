@@ -151,8 +151,9 @@ function pickers() {
   const one = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif,image/bmp', multiple: true, hidden: true, class: 'wp-input-files', onchange: (e) => { const f = [...e.target.files]; e.target.value = ''; addFiles(f); } });
   const dir = h('input', { type: 'file', webkitdirectory: true, multiple: true, hidden: true, class: 'wp-input-folder', onchange: (e) => { const f = [...e.target.files]; e.target.value = ''; addFiles(f); } });
   return [one, dir,
-    button('Add pictures…', () => one.click(), { kind: 'primary', ic: 'plus' }),
-    button('Add a folder…', () => dir.click(), { ic: 'folder' })];
+    // one primary button; the rest are quiet (16 Dec 2026, the redesign's Tidy pick)
+    button('Add pictures…', () => one.click(), { kind: 'primary small', ic: 'plus' }),
+    button('Add a folder…', () => dir.click(), { kind: 'ghost small', ic: 'folder' })];
 }
 
 // ---------- the actions ----------
@@ -248,7 +249,8 @@ function tile(it) {
       h('span', { class: 'faint' }, mb(it.bytes))),
     // the picture's own actions in a row at the bottom of the tile, always shown (22 Oct 2026, Shawn: "make it so they
     // can click these ... on the page", then "move the set wallpaper and rename background to devicehub and move it to
-    // the bottom"); the answer shows above the grid
+    // the bottom"); the answer shows above the grid. Since 16 Dec 2026 (the redesign's Tidy pick: two tags on every
+    // picture) they show over the picture's foot on hover or keyboard focus, and always on a touch screen.
     askingHere ? null : h('div', { class: 'wp-quick' },
       quick('Set wallpaper', 'monitor', setWindows, it, 'Set as Windows wallpaper', 'Wallpaper'), quick('DeviceHub', 'image', useAsBackground, it, 'Use as DeviceHub background'),
       h('button', { class: 'wp-quick-btn icon', 'aria-label': `Show ${title(it.name)} in its folder`, title: 'Show in folder', onclick: () => runQuick(reveal, it) }, icon('folder'))));
@@ -296,7 +298,7 @@ export default {
             h('div', { class: 'wp-tools' },
               items.length ? h('input', { class: 'text wp-search', type: 'search', placeholder: 'Search by name…', 'aria-label': 'Search wallpapers by name', value: query, oninput: (e) => { query = e.target.value; document.querySelector('.wp-grid, .wp-none')?.replaceWith(grid()); } }) : null,
               ...pickers(),
-              items.length ? button('Back up all', backupAll, { kind: 'small', ic: 'shield' }) : null,
+              items.length ? button('Back up all', backupAll, { kind: 'ghost small', ic: 'shield' }) : null,
               items.length && !data.demo ? button('Open folder', () => reveal().catch((e) => { addLine = { text: e.message, bad: true }; rerender(); }), { kind: 'ghost small', ic: 'external' }) : null,
               // back to the plain backdrop behind DeviceHub (shown only while a picture is behind it)
               hasPicture() ? button('Remove background', async () => { await removePicture(); tileLine = { text: 'Background removed.' }; rerender(); }, { kind: 'ghost small', ic: 'x' }) : null,

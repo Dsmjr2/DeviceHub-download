@@ -89,12 +89,17 @@ function batteryCard(b) {
   const n = batteryNow(b);
   // what it is doing goes in the Charge row, not beside the title (3 Nov 2026, Shawn: no labels around titles)
   const now = n.state[0].toUpperCase() + n.state.slice(1) + '.';
+  // the figures large across the top, what they mean in one line under them (16 Dec 2026, the redesign's Tidy pick)
+  const fig = (label, value) => h('div', { class: 'lap-fig' }, h('span', { class: 'lap-fig-label' }, label), h('b', { class: 'lap-fig-value' }, value));
+  const line = [now, b.fullMWh ? `Holds ${(b.fullMWh / 1000).toFixed(1)} Wh when full.` : '', b.health != null ? healthLine(b) : ''].filter(Boolean).join(' ');
   return card([h('h2', {}, 'Battery')],
-    row('Charge', b.fullMWh ? `${now} Holds ${(b.fullMWh / 1000).toFixed(1)} Wh when full.` : now, h('b', {}, b.percent != null ? `${b.percent}%` : '—')),
-    n.toFull != null ? row('Full in', 'At the speed it charges now.', h('b', {}, hours(n.toFull))) : null,
-    n.left != null ? row('Time left', 'At what the laptop uses now.', h('b', {}, hours(n.left))) : null,
-    n.watts ? row(b.charger ? 'Charging at' : 'Using', null, h('b', {}, n.watts)) : null,
-    b.health != null ? row('Health', healthLine(b), h('b', {}, `${b.health}%`)) : null);
+    h('div', { class: 'lap-figs' },
+      fig('Charge', b.percent != null ? `${b.percent}%` : '—'),
+      n.toFull != null ? fig('Full in', hours(n.toFull)) : null,
+      n.left != null ? fig('Time left', hours(n.left)) : null,
+      b.health != null ? fig('Health', `${b.health}%`) : null),
+    h('p', { class: 'faint lap-line' }, line),
+    n.watts ? row(b.charger ? 'Charging at' : 'Using', null, h('b', {}, n.watts)) : null);
 }
 
 function powerCard(info) {

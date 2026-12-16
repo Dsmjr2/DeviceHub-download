@@ -4,7 +4,7 @@
 //      a maker's app holding a device is asked about once first, all apps in one question; never learning), or, with
 //      nothing to do, "You're all set" with each device and what it can do now (docs/handoff/first-run.md)
 //   2. To do: only the rows that need you, in the order to do them, one short line and one button each
-//   3. Your devices: small tiles (icon, name, a check or "Needs you"); a tile that needs you opens its one button here
+//   3. Your devices: tiles (icon, name, what it can do, a check or "Needs you"); a tile that needs you opens its one button here
 //   4. Optional extras and Everything that is done (N), both folded; rows that are not needed are left out
 // Reset sound to normal is on the Headset page's EQ card; the problem reports switch and Get help are in Settings.
 // Sources (no new routes): GET /api/setup, the window's own device list, GET /api/diagnose for a device that is not
@@ -326,11 +326,14 @@ const applyOver = (rows) => rows.map((r) => { const o = st.over[r.key]; if (!o) 
 
 // a device's tile: its icon, its name, and a check or "Needs you"; one that needs you opens its button under the strip
 const TILE_ICON = { mouse: 'mouse', headset: 'headset', keyboard: 'keyboard', monitor: 'monitor', camera: 'camera' };
-function tile(r) {
+// Since 16 Dec 2026 (the redesign's Tidy pick) a larger tile that also says what the device can do, as the "You're
+// all set" tiles do
+function tile(r, live) {
   const needs = r.status === 'needs', open = st.tile === r.key;
   const go = () => { if (needs) st.tile = open ? null : r.key; else if (r.action?.kind === 'open') { location.hash = `#/${r.action.page}`; return; } redraw(); };
   return h('button', { class: `su-tile${needs ? ' needs' : ''}${open ? ' open' : ''}`, dataset: { key: r.key }, 'aria-expanded': needs ? String(open) : null, onclick: go },
-    icon(TILE_ICON[r.kind] || 'plug'), h('span', { class: 'su-tile-name' }, r.title),
+    icon(TILE_ICON[r.kind] || 'plug'),
+    h('span', { class: 'su-tile-text' }, h('span', { class: 'su-tile-name' }, r.title), h('small', { class: 'su-tile-can' }, canDo(r, devInfo(r.id, live)))),
     needs ? h('span', { class: 'su-tile-st' }, 'Needs you') : icon('check', 'ic su-tick'));
 }
 // What Setup would show, worked out the same way as the page (none of it drawn): null until its sources have answered
@@ -447,7 +450,7 @@ export default {
       n ? h('section', { class: 'panel su-section su-todo' }, h('ul', { class: 'su-list' }, ...plan.needs.map(rowEl))) : null,
       n && plan.devices.length ? h('section', { class: 'panel su-section su-devices' },
         h('header', { class: 'panel-head' }, h('h2', {}, 'Your devices')),
-        h('div', { class: 'su-tiles' }, ...plan.devices.map(tile)),
+        h('div', { class: 'su-tiles' }, ...plan.devices.map((r) => tile(r, live))),
         openTile ? h('ul', { class: 'su-list su-tile-open' }, rowEl(openTile)) : null) : null,
       // the two checks for each device (public/ui/device-checks.js), at the end of setup
       deviceChecks({ redraw }),

@@ -87,11 +87,14 @@ export default {
       // runs), Windows' pointer settings, as they are on every mouse's page (1 Nov 2026, ui/pointer-card.js)
       // Sleep and screen (3 Nov 2026): on a PC without a battery; a laptop has them on its Laptop page
       // the grid's own gap above it (9 Nov 2026: it touched the PC check card)
+      // the short cards stacked in one column beside Instant replay, each sized to fit (16 Dec 2026, the redesign's Tidy
+      // pick: three stretched columns left a tall empty Gaming mode card and an empty third column)
       h('div', { class: 'grid pc-bottom', style: { marginTop: '16px' } },
-        powerCard(rerender),
-        gamingCard(rerender),
+        h('div', { class: 'stack pc-short' },
+          powerCard(rerender),
+          gamingCard(rerender),
+          shownDevices().some((x) => x.id === 'mouse' || /mouse/i.test(x.adapter?.kind || '')) ? null : pointerCard(rerender)),
         replayCard(rerender),
-        shownDevices().some((x) => x.id === 'mouse' || /mouse/i.test(x.adapter?.kind || '')) ? null : pointerCard(rerender),
         // Windows settings (26 Nov 2026, ui/windows-card.js): dark mode, file extensions and the Windows pages people hunt for
         tag(windowsCard(rerender), 'pc-windows')));
   },

@@ -5,6 +5,7 @@
 // the stand-in does not know (window.__demoMisses).
 // Run: node tests/demo-artifact.mjs [--keep]   (not part of npm test: about two minutes)
 import { spawn, execFileSync } from 'node:child_process';
+import { launch } from './chrome-profile.mjs';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -33,11 +34,10 @@ const pages = [...app.matchAll(/^\s*page\('([\w-]+)', '[^']*', '[\w-]+', \(\) =>
 
 const exe = [process.env.DEVICEHUB_CHROME || '', 'C:/Program Files/Google/Chrome/Application/chrome.exe', path.join(process.env.LOCALAPPDATA || '', 'Google/Chrome/Application/chrome.exe'), 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find((p) => p && fs.existsSync(p));
 if (!exe) { console.log('demo-artifact: no Chrome or Edge'); process.exit(0); }
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'devicehub-demo-test-'));
 const dbg = 9300 + Math.floor(Math.random() * 600);
-const c = spawn(exe, ['--headless=new', `--remote-debugging-port=${dbg}`, `--user-data-dir=${profile}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
+const { close: closeChrome } = launch(exe, ['--headless=new', `--remote-debugging-port=${dbg}`, '--no-first-run', 'about:blank'], { prefix: 'devicehub-demo-test-' });
 let ws;
-const done = (code) => { try { ws?.close(); } catch {} c.kill(); server.close(); try { fs.rmSync(profile, { recursive: true, force: true }); } catch {} if (!process.argv.includes('--keep')) try { fs.rmSync(OUT, { recursive: true, force: true }); } catch {} process.exit(code); };
+const done = (code) => { try { ws?.close(); } catch {} closeChrome(); server.close(); if (!process.argv.includes('--keep')) try { fs.rmSync(OUT, { recursive: true, force: true }); } catch {} process.exit(code); };
 let t; for (let i = 0; i < 150 && !t; i++) { try { t = await (await fetch(`http://127.0.0.1:${dbg}/json`)).json(); } catch { await sleep(200); } }
 ws = new WebSocket(t.find((x) => x.type === 'page').webSocketDebuggerUrl); await new Promise((r) => ws.addEventListener('open', r));
 let n = 0; const w = new Map(); const errors = []; const outside = [];

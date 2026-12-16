@@ -3,9 +3,8 @@
 // control, each tab) and fails when a press leaves the old choice selected or throws a code error. Nothing reaches a
 // device or Windows: every request that is not a plain read is answered "blocked" here, before it leaves the browser.
 // Skipped, not failed, when DeviceHub is not running on this PC.
-import { spawn } from 'node:child_process';
+import { launch } from './chrome-profile.mjs';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -27,10 +26,9 @@ pages.push(...extra);
 const chromes = [process.env.DEVICEHUB_CHROME || '', 'C:/Program Files/Google/Chrome/Application/chrome.exe', path.join(process.env.LOCALAPPDATA || '', 'Google/Chrome/Application/chrome.exe'), 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'];
 const exe = chromes.find((p) => fs.existsSync(p));
 if (!exe) { console.log('choices-click: skipped (no Chrome or Edge found)'); process.exit(0); }
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'devicehub-test-'));
 const dbg = 9300 + Math.floor(Math.random() * 600);
-const c = spawn(exe, ['--headless=new', `--remote-debugging-port=${dbg}`, `--user-data-dir=${profile}`, '--no-first-run', ...(process.env.DEVICEHUB_CHROME ? ['--no-sandbox'] : []), 'about:blank'], { stdio: 'ignore' });
-const done = (code) => { try { ws?.close(); } catch {} c.kill(); try { fs.rmSync(profile, { recursive: true, force: true }); } catch {} process.exit(code); };
+const { c, close: closeChrome } = launch(exe, ['--headless=new', `--remote-debugging-port=${dbg}`, '--no-first-run', ...(process.env.DEVICEHUB_CHROME ? ['--no-sandbox'] : []), 'about:blank']);
+const done = (code) => { try { ws?.close(); } catch {} closeChrome(); process.exit(code); };
 let t; for (let i = 0; i < 150 && !t; i++) { try { t = await (await fetch(`http://127.0.0.1:${dbg}/json`)).json(); } catch { await sleep(200); } }
 var ws = new WebSocket(t.find((x) => x.type === 'page').webSocketDebuggerUrl); await new Promise((r) => ws.addEventListener('open', r));
 let n = 0; const w = new Map(); const errors = []; let blocked = 0;

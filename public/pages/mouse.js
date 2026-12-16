@@ -1,13 +1,13 @@
 // Mouse page: DPI stages on a track, performance settings, device info.
 import { h, icon, fmt } from '../ui/dom.js';
-import { card, row, toggle, segmented, slider, stepper, button, pill } from '../ui/controls.js';
+import { card, row, toggle, segmented, slider, stepper, button } from '../ui/controls.js';
 import { batteryCell, loadBatteryEstimates } from '../ui/controls.js';
 import { dropdown } from '../ui/dropdown.js';
 import { devices, write, prepare } from '../core/devices.js';
 import { modal } from '../ui/overlay.js';
 import { mouseArt } from '../ui/art.js';
 import { dots, signal } from '../ui/gauges.js';
-import { topbar, connectState, deviceActions, kv, statusPill, isAway, awayBanner, undoButton } from './common.js';
+import { topbar, connectState, deviceActions, kv, statusPill, isAway, awayBanner, undoButton, devSummary } from './common.js';
 import { POLLING, LIFT_OFF, DPI_SLOTS, DPI_MAX, snapDpi, BUTTONS, ACTIONS } from '../devices/mouse-adapter.js';
 import { parseKeys, MAX_COMBO_KEYS } from '../devices/pulsar.js';
 import { batteryChart } from '../ui/battery-chart.js';
@@ -35,7 +35,7 @@ function dpiTrack(v, count) {
   // Pins closer than ~3.5% of the track stack upward so their labels never overlap.
   const placed = [];
   const pins = Array.from({ length: DPI_SLOTS }, (_, i) => v[`dpi${i}`]).map((dpi, i) => {
-    if (dpi == null) return null;
+    if (dpi == null || (count && i >= count)) return null;
     const x = pos(dpi);
     const level = placed.filter((p) => Math.abs(p - x) < 3.5).length;
     placed.push(x);
@@ -54,10 +54,10 @@ function stageCard(v, i, count) {
   return h('div', { class: `stage${active ? ' on' : ''}${unused ? ' unused' : ''}` },
     h('div', { class: 'stage-top' }, h('span', { style: { display: 'flex', alignItems: 'center', gap: '6px' } },
       v[`color${i}`] ? h('input', { type: 'color', value: v[`color${i}`], title: `Stage ${i + 1} light color`, 'aria-label': `Stage ${i + 1} light color`, disabled: locked(`color${i}`) ? true : null, style: { width: '18px', height: '18px', padding: 0, border: 0, background: 'none', cursor: 'pointer' }, onchange: (e) => set(`color${i}`, e.target.value, `Stage ${i + 1} color`, e.target.value) }) : null,
-      `Stage ${i + 1}`), active ? pill('active', 'accent') : unused ? h('span', { title: 'Likely outside the cycle' }, 'spare') : null),
+      `Stage ${i + 1}`), active ? null : unused ? h('span', { title: 'Likely outside the cycle' }, 'spare') : null),
     stepper({ value: dpi, min: 50, max: DPI_MAX, step: 50, disabled: dpi == null, label: `DPI stage ${i + 1}`, onCommit: (n) => set(`dpi${i}`, snapDpi(n), `DPI stage ${i + 1}`, `${fmt(snapDpi(n))} DPI`) }),
-    active ? h('div', { class: 'faint', style: { fontSize: '12px', textAlign: 'center' } }, 'in use now')
-      : unused ? h('div', { class: 'faint', style: { fontSize: '12px', textAlign: 'center' }, title: 'Set by "stages in cycle" above.' }, 'outside the cycle')
+    active ? h('div', { class: 'stage-now' }, 'In use')
+      : unused ? h('div', { class: 'stage-now faint', title: 'Set by "stages in cycle" above.' }, 'outside the cycle')
         : button('Use', () => set('dpiStage', i + 1, 'Active DPI stage', `stage ${i + 1} (${fmt(dpi)} DPI)`), { kind: 'ghost small', disabled: locked('dpiStage') }));
 }
 
@@ -137,7 +137,7 @@ export default {
     const count = v.stageCount;
     const activeDpi = v[`dpi${(v.dpiStage || 1) - 1}`];
     const bat = dev.battery;
-    return h('div', {}, head,
+    return h('div', {}, devSummary(head,
       awayBanner(dev),
       h('section', { class: 'hero' },
         h('div', {},
@@ -149,10 +149,10 @@ export default {
             h('div', { class: 'stat' }, h('b', {}, v.debounce != null ? `${v.debounce}` : '—'), h('span', {}, 'ms debounce')),
             null)),
         // no drawing here: the Buttons card below has the big one (Shawn, 19 Oct 2026)
-        null),
+        null)),
+      // Tracking first (16 Dec 2026 redesign), then the stages in use, then Buttons
       h('div', { class: 'stack' },
-        buttonsPanel(v),
-        h('div', { class: 'grid two' },
+        h('div', { class: 'grid two mouse-top' },
           // Tracking: the choices and the slider first, then the on/off switches
           card([h('h2', {}, 'Tracking')],
             row('Polling rate', 'Higher uses more battery.',
@@ -176,7 +176,13 @@ export default {
           count ? h('span', { class: 'actions', style: { alignItems: 'center', gap: '8px' } }, h('span', { class: 'faint' }, 'stages in cycle'),
             stepper({ value: count, min: 1, max: DPI_SLOTS, step: 1, disabled: locked('stageCount'), label: 'DPI stages in the cycle', onCommit: (n) => set('stageCount', n, 'DPI stages in the cycle', `${n}`) })) : null],
           dpiTrack(v, count),
-          h('div', { class: 'stages' }, ...Array.from({ length: DPI_SLOTS }, (_, i) => stageCard(v, i, count)))),
+          // only the stages in the cycle, then one Add a stage (16 Dec 2026 redesign, fix 4: seven boxes said "spare");
+          // Add raises "stages in cycle" by one, the same write as the stepper above
+          h('div', { class: 'stages' }, ...Array.from({ length: count || DPI_SLOTS }, (_, i) => stageCard(v, i, count))),
+          count && count < DPI_SLOTS ? h('div', { class: 'stage-add' },
+            button('Add a stage', () => set('stageCount', count + 1, 'DPI stages in the cycle', `${count + 1}`), { kind: 'small', ic: 'plus', disabled: locked('stageCount') }),
+            h('span', { class: 'faint' }, `${DPI_SLOTS - count} more saved on the mouse, not in the cycle.`)) : null),
+        buttonsPanel(v),
         // shown open, no "More" row to click first (22 Oct 2026, Shawn)
         h('div', { class: 'more-body' },
           batteryChart('mouse', redraw),

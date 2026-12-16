@@ -344,7 +344,7 @@ export function pcCheckCard(rerender) {
         h('span', { class: 'muted' }, pingMissing(lat)),
         check?.wifi?.band && !/invalid/i.test(check.wifi.band) ? h('span', { class: 'pcc-net-wifi faint' }, `Wi-Fi · ${check.wifi.band}`) : null));
 
-  // Fixed columns: Graphics driver + CPU + BIOS on the left; Free space + any other alerts on the right
+  // The order: Graphics driver, CPU, BIOS, Free space, then any other alerts
   const left = [
     ...shown.filter((r) => r.id === 'gpu-driver'),
     ...shown.filter((r) => r.id === 'cpu-driver'),
@@ -357,9 +357,9 @@ export function pcCheckCard(rerender) {
   return card(head,
     checkErr ? h('p', { class: 'faint' }, `The check could not run: ${checkErr}`) : null,
     latStrip,
-    h('div', { class: 'pcc-grid' },
-      h('div', { class: 'pcc-col' }, ...left.map(cell)),
-      h('div', { class: 'pcc-col' }, ...right.map(cell))),
+    // one list in two columns, read across (16 Dec 2026, the redesign's Tidy pick: the fixed columns left one side
+    // nearly empty)
+    h('div', { class: 'pcc-grid pcc-flow' }, ...[...left, ...right].map(cell)),
     appNote ? h('p', { class: 'faint pcc-foot' }, appNote) : null,
     sum ? h('details', { class: 'pcc-ok', open: okOpen, ontoggle: (e) => { okOpen = e.target.open; } },
       h('summary', {}, h('span', { class: 'pcc-dot ok' }), h('span', {}, sum)),

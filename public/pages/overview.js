@@ -2,13 +2,13 @@
 import { h, icon, fmt, dateTime } from '../ui/dom.js';
 import { tileOrder, dpiInUse } from '../core/tile-order.js';
 import { env } from '../core/env.js';
-import { button, card, pill, batteryCell, loadBatteryEstimates, skeleton } from '../ui/controls.js';
+import { button, card, loadBatteryEstimates, skeleton } from '../ui/controls.js';
 import { devices, activity, connect, isDemo, isRemote, shownDevices, noDevicesYet, stillLooking } from '../core/devices.js';
 import { artOf, genericArtFor } from '../ui/art.js';
-import { prettyExe } from '../core/autoswitch.js';
 import { onEvent, streamUp, streamId } from '../core/events.js';
 import { gameModeLine } from './game-mode-card.js';   // (27 Oct 2026) "Valorant mode on" under Profiles
-import { loadProfiles, apply } from '../core/profiles.js';
+import { loadProfiles, apply, diff } from '../core/profiles.js';
+import { auto, prettyExe } from '../core/autoswitch.js';
 import { EFFECTS } from '../devices/keycodes.js';
 import { meter, micState, dots, signal, colorDot } from '../ui/gauges.js';
 import { toast } from '../ui/overlay.js';
@@ -86,7 +86,7 @@ function readouts(d, redraw) {
   if (d.id === 'headset' && !v.headsetOn) return [];
   // values as small gauges in the battery's style (ui/gauges.js); the EQ name and lift-off stay words
   if (d.id === 'mouse') return [['DPI', dots({ n: v.dpiStage, of: v.stageCount || 4, value: fmt(v[`dpi${(v.dpiStage || 1) - 1}`]) })], ['Polling', signal({ hz: v.pollingRate })], ['Lift-off', LIFT_OFF[v.liftOff] || '—']];
-  if (d.id === 'headset') return [['Volume', meter({ ic: 'volume', pct: v['vol:playback'], value: v['vol:playback'] != null ? `${v['vol:playback']}%` : '—' })], ['Mic', micState({ on: micOn(d) })], ['EQ Profile', eqName(redraw)]];
+  if (d.id === 'headset') return [['Volume', meter({ ic: 'volume', pct: v['vol:playback'], value: v['vol:playback'] != null ? `${v['vol:playback']}%` : '—' })], ['Mic', micState({ on: micOn(d) })], ['EQ', eqName(redraw)]];
   if (d.id === 'keyboard') {
     const layers = d.adapter.session?.info.layers;
     const pctB = v.brightness != null ? (v.brightness >= 250 ? 100 : Math.round((v.brightness / 255) * 100)) : null;
@@ -224,69 +224,103 @@ function setupCard(redraw) {
       button('Hide', dismiss, { kind: 'ghost small' })));
 }
 
-function bay(d, go, redraw) {
+// The Overview as a desk map (16 Dec 2026, Shawn's pick "C · Desk map" from the design review): the monitors along the
+// back, then the headset, keyboard and mouse where they sit, each with its figures beside it; any added device joins the
+// front row. A click on a device opens its page (15 Dec 2026). The figures you glance for lead (fix 1), and a device
+// that is off or asleep is grey and dimmed, never red (fix 3).
+const SPOT_ORDER = (d) => { const k = String(d.adapter?.kind || d.id).toLowerCase(); return k.includes('headset') ? 0 : k.includes('keyboard') ? 1 : k.includes('mouse') ? 2 : 3; };
+function stateOf(d, off) {
+  if (off) return ['off', 'Off'];
+  if (d.status === 'connected') return ['good', d.battery?.charging ? 'Charging' : 'Connected'];
+  if (d.status === 'asleep') return ['off', 'Asleep: move to wake'];
+  if (d.status === 'connecting') return ['off', 'Connecting'];
+  if (d.status === 'error') return ['bad', d.error || 'Not working'];
+  return ['off', d.id === 'headset' ? 'Not plugged in' : isRemote() ? 'Not plugged in' : 'Not connected'];
+}
+function bigBattery(d) {
+  const p = d.battery?.percent;
+  if (p == null) return h('div', { class: 'spot-bat none', 'aria-hidden': 'true' }, h('b', {}, '0%'), h('span', { class: 'spot-bar' }));
+  const charging = d.battery?.charging || /cable/i.test(d.info?.Control || '');
+  const tone = charging ? 'var(--good)' : p <= 10 ? 'var(--bad)' : p <= 20 ? 'var(--warn)' : 'var(--signal)';
+  return h('div', { class: 'spot-bat', style: { '--bt': tone }, 'aria-label': `Battery ${p}%${charging ? ', charging' : ''}` },
+    h('b', {}, `${p}%`), h('span', { class: 'spot-bar' }, h('i', { style: { width: `${Math.max(3, Math.min(100, p))}%` } })));
+}
+function spot(d, go, redraw) {
   const a = d.adapter;
   const ro = readouts(d, redraw);
-  const bat = d.battery?.percent;
-  const sub = d.status === 'connected' ? (d.id === 'headset' && !d.values.headsetOn ? 'Receiver connected · headset off' : 'Ready') : d.status === 'asleep' ? 'Asleep: move to wake' : d.error || (d.id === 'headset' ? 'Plug in receiver or cable' : isRemote() ? 'Not plugged in' : d.id === 'keyboard' ? 'One click after Chrome restarts' : 'Not connected yet');
-  const muted = d.id === 'headset' && micOn(d) === false;
   const off = d.status === 'connected' && d.id === 'headset' && !d.values.headsetOn;
-  const el = h('div', { class: `bay ${d.status}${muted ? ' mic-muted' : ''}${off ? ' off' : ''}`, 'data-dev': d.id, 'data-shape': `${d.status}|${ro.length}|${bat != null}`, role: 'button', tabindex: 0, style: { '--cc': colorFor(d) }, onclick: () => go(d.id), onkeydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) go(d.id); } },
-    // the pill carries the state: CONNECTED, ASLEEP, HEADSET OFF ... (no "Ready" line under the name)
-    h('div', { class: 'bay-top' }, h('span', { class: 'bay-kind' }, a.kind), linkStatus(d, off)),
-    h('div', { class: 'bay-art' }, artOf(d)),
-    // the name, with the battery beside it on the right (Shawn, 19 Oct 2026); up to two lines, the same height on all three
-    h('div', { class: 'bay-head' }, h('h3', { 'aria-level': '2' }, a.title),
-      bat != null ? batteryCell({ id: d.id, percent: bat, charging: d.battery?.charging || /cable/i.test(d.info?.Control || ''), reported: d.battery?.reported, compact: true }) : null),
-    // the pill says the state; no extra line, so the three names always line up
-    // a short spec list: the setting's name on the left, its value on the right, the full tile width for long values
-    // the off note sits in the values area, so all three names stay on one line
-    // (the Connect button too, for a device that is not connected)
-    // no "Turned off" line: the pill at the top says it (Shawn, 21 Oct 2026)
-    h('div', { class: 'readouts' }, ...ro.map(([k, v]) => h('div', { class: 'readout' }, h('span', {}, k), v instanceof Node ? v : h('b', { title: String(v) }, v))),
-      ['idle', 'missing', 'error'].includes(d.status) && !(isRemote() && d.status !== 'error') ? h('div', { class: 'bay-cta', onclick: (e) => e.stopPropagation() },
-        button('Connect', () => connect(d.id, d.id !== 'headset'), { kind: 'primary small', ic: 'plug' })) : null));
+  const muted = d.id === 'headset' && micOn(d) === false;
+  const [tone, text] = stateOf(d, off);
+  const away = tone === 'off';
+  const el = h('div', { class: `spot ${d.status}${away ? ' away' : ''}${muted ? ' mic-muted' : ''}`, 'data-dev': d.id, 'data-shape': `${d.status}|${off}|${ro.length}|${d.battery?.percent != null}`,
+    role: 'button', tabindex: 0, 'aria-label': `${a.title}, ${text}`, style: { '--cc': colorFor(d) }, onclick: () => go(d.id),
+    onkeydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) go(d.id); } },
+    h('div', { class: 'spot-art' }, artOf(d)),
+    h('div', { class: 'spot-info' },
+      h('h3', { 'aria-level': '2' }, a.title),
+      h('span', { class: `spot-state ${tone}` }, h('i'), text),
+      bigBattery(d),
+      ro.length ? h('div', { class: 'readouts' }, ...ro.map(([k, v]) => h('div', { class: 'readout' }, h('span', {}, k), v instanceof Node ? v : h('b', { title: String(v) }, v)))) : null,
+      ['idle', 'missing', 'error'].includes(d.status) && !(isRemote() && d.status !== 'error') ? h('div', { class: 'spot-cta', onclick: (e) => e.stopPropagation() },
+        button('Connect', () => connect(d.id, d.id !== 'headset'), { kind: 'small', ic: 'plug' })) : null));
   return el;
+}
+
+// The monitors along the back of the desk: their names and brightness from the last reading (GET /api/monitors, read
+// only, at most once a minute while the Overview is open). Demo mode shows two pretend screens.
+let screens = null, screensAt = 0;
+const DEMO_SCREENS = [{ id: 'demo-a', name: 'Main screen', ddc: true, brightness: { value: 61, max: 100 } }, { id: 'demo-b', name: 'Second screen', ddc: true, brightness: { value: 35, max: 100 } }];
+function monitorsRow(go, redraw) {
+  if (isDemo()) screens = DEMO_SCREENS;
+  else if (Date.now() - screensAt > 60000) {
+    screensAt = Date.now();
+    env.api('/api/monitors').then((x) => { const next = Array.isArray(x) ? x : []; if (JSON.stringify(next) !== JSON.stringify(screens)) { screens = next; if (onOverview()) redraw(); } }).catch(() => {});
+  }
+  const list = (screens || []).slice(0, 4);
+  if (!list.length) return null;
+  return h('div', { class: 'desk-screens', style: { '--n': list.length } }, ...list.map((m, i) => {
+    const b = m.brightness ? Math.round((m.brightness.value / (m.brightness.max || 100)) * 100) : null;
+    const line = m.away ? 'Off' : !m.ddc && !m.builtin ? 'No DDC/CI' : b != null ? `Brightness ${b}%` : '';
+    return h('button', { class: `desk-screen${i ? '' : ' main'}${m.away ? ' away' : ''}`, onclick: () => go('monitors'), 'aria-label': `${m.name}${line ? `, ${line}` : ''}` },
+      h('span', { class: 'screen-frame' }, h('i', { style: { opacity: b != null && !m.away ? 0.25 + (b / 100) * 0.75 : 0.15 } })),
+      h('span', { class: 'screen-stand' }),
+      h('b', {}, m.name), line ? h('small', {}, line) : null);
+  }));
+}
+
+function desk(list, go, redraw) {
+  const front = [...list].sort((x, y) => SPOT_ORDER(x) - SPOT_ORDER(y));
+  return h('div', { class: 'panel desk', 'aria-label': 'Your desk' },
+    monitorsRow(go, redraw),
+    h('div', { class: `desk-front${front.length >= 4 ? ' crowded' : ''}${front.length >= 5 ? ' packed' : ''}` }, ...front.map((d) => spot(d, go, redraw))));
 }
 
 // A click on a tile opens its page (15 Dec 2026, Shawn: the in-place small view from 11 Nov is gone).
 
-// Live tiles: a device change updates its tile in place (numbers, battery ring, status line, mute) without
-// redrawing the page, so the pixel animations keep running and nothing flickers. A change of shape (connected ->
-// asleep, a battery appearing) rebuilds just that tile. New activity only refreshes the Activity list.
+// Live spots: a device change updates its spot in place (numbers, battery, state, mute) without redrawing the page, so
+// nothing flickers. A change of shape (connected -> asleep, a battery appearing) rebuilds just that spot. New activity
+// only refreshes the latest line and the Activity list.
 let ctx = null;
-// The three values rows share the tallest one's height (a long value like "Custom Preset 1" can take two lines in a
-// narrow window), so the drawings, names and batteries of all three tiles stay level.
-function levelTiles() {
-  const rows = [...document.querySelectorAll('.page.ov .bay .readouts')];
-  rows.forEach((r) => { r.style.minHeight = ''; });
-  const tallest = Math.max(0, ...rows.map((r) => r.offsetHeight));
-  rows.forEach((r) => { r.style.minHeight = `${tallest}px`; });
-}
-let levelQueued = false;
-const levelSoon = () => { if (levelQueued) return; levelQueued = true; requestAnimationFrame(() => { levelQueued = false; levelTiles(); }); };
-window.addEventListener('resize', levelSoon);
 function patchBay(d) {
-  const old = document.querySelector(`.page.ov .bay[data-dev="${d.id}"]`);
+  const old = document.querySelector(`.page.ov .spot[data-dev="${d.id}"]`);
   if (!old || !ctx) return false;
-  const fresh = bay(d, ctx.go, ctx.redraw);
-  if (old.dataset.shape !== fresh.dataset.shape) { old.replaceWith(fresh); levelSoon(); return true; }
+  const fresh = spot(d, ctx.go, ctx.redraw);
+  if (old.dataset.shape !== fresh.dataset.shape) { old.replaceWith(fresh); return true; }
   old.classList.toggle('mic-muted', fresh.classList.contains('mic-muted'));
-  const pairs = [['.bay-top .link', 'outerHTML']];  // the live link (it replaced the pill; 22 Oct 2026: it kept saying Connected while charging)
-  for (const [sel, prop] of pairs) { const a = old.querySelector(sel), b = fresh.querySelector(sel); if (a && b && a[prop] !== b[prop]) a[prop] = b[prop]; }
+  old.setAttribute('aria-label', fresh.getAttribute('aria-label'));
+  for (const sel of ['.spot-state', '.spot-bat']) { const x = old.querySelector(sel), y = fresh.querySelector(sel); if (x && y && x.outerHTML !== y.outerHTML) x.replaceWith(y); }
   const ra = old.querySelectorAll('.readout'), rb = fresh.querySelectorAll('.readout');
   let changed = false;
   rb.forEach((b, i) => { const a = ra[i]; if (a && a.innerHTML !== b.innerHTML) { a.innerHTML = b.innerHTML; changed = true; } });
   // a shown setting changed: the device acknowledges with a short bounce
-  if (changed) levelSoon();
   if (changed) { old.classList.remove('ack'); void old.offsetWidth; old.classList.add('ack'); setTimeout(() => old.classList.remove('ack'), 450); }
-  const ringA = old.querySelector('.bay-head'), ringB = fresh.querySelector('.bay-head');
-  if (ringA && ringB && ringA.outerHTML !== ringB.outerHTML) ringA.replaceWith(ringB);
   return true;
 }
 function patchFeed() {
-  const old = document.querySelector('.page.ov .ov-bottom .feed, .page.ov .ov-bottom .feed-empty');
-  if (!old) return false;
+  const latest = document.querySelector('.page.ov .desk-latest');
+  if (latest) latest.replaceWith(latestLine());
+  const old = document.querySelector('.page.ov .ov-activity .feed, .page.ov .ov-activity .feed-empty');
+  if (!old) return !!latest;
   const top = old.scrollTop;
   const f = feed();
   old.replaceWith(f);
@@ -317,7 +351,7 @@ const when = (d) => {
   const today = new Date(); today.setHours(0, 0, 0, 0);
   return d >= today ? t : `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${t}`;
 };
-function feed() {
+function feedItems() {
   const items = [];
   for (let a of activity) {
     if (!meaningful(a)) continue;
@@ -329,10 +363,24 @@ function feed() {
     items.push({ ...a, n: 1 });
     if (items.length >= 60) break;
   }
+  return items;
+}
+// the newest change in one line along the bottom of the desk; a click opens the whole list under it
+let showFeed = false;
+function latestLine() {
+  const a = feedItems()[0];
+  const text = a ? `${a.device ? `${SHORT[a.device] || devices[a.device]?.adapter?.title || a.device}: ` : ''}${a.text}` : 'No changes yet';
+  return h('button', { class: `desk-latest${a?.kind === 'bad' ? ' bad' : ''}`, 'aria-expanded': String(showFeed), title: 'Activity',
+    onclick: () => { showFeed = !showFeed; ctx?.redraw(); } },
+    h('span', { class: 'grow' }, a ? h('time', {}, when(a.at)) : null, h('span', {}, text)), h('span', { class: 'desk-latest-more' }, showFeed ? 'Hide activity' : 'All activity'));
+}
+function feed() {
+  const items = feedItems();
   if (!items.length) return h('div', { class: 'feed-empty' }, 'No changes yet.');
   return h('div', { class: 'feed' }, ...items.map((a) => h('div', { class: `feed-item ${a.kind}` },
     h('time', {}, when(a.at)),
-    a.device ? h('span', { class: 'feed-dev', style: { '--cc': colorFor(a.device) } }, SHORT[a.device] || devices[a.device]?.adapter?.title || a.device) : h('span', { class: 'feed-dev' }, 'DeviceHub'),
+    // the device it was about; DeviceHub's own lines say nothing here (16 Dec 2026, fix 7: "DeviceHub" started every line)
+    a.device ? h('span', { class: 'feed-dev', style: { '--cc': colorFor(a.device) } }, SHORT[a.device] || devices[a.device]?.adapter?.title || a.device) : h('span', { class: 'feed-dev' }),
     h('span', {}, a.text, a.n > 1 ? h('span', { class: 'faint' }, ` ×${a.n}`) : null))));
 }
 
@@ -396,18 +444,6 @@ function gpuChip(go) {
   return el;
 }
 
-// The state as a live link from the device to this PC (21 Oct 2026, Shawn: "something more unique than the current
-// connected and off"): connected, small lights travel along the line to the PC like data; asleep, one slow amber light;
-// switched off or not connected, the line is broken in red. CSS only (transform and opacity), so it costs nothing.
-function linkStatus(d, off) {
-  const st = off ? 'off' : d.status === 'connected' ? 'live' : d.status === 'asleep' ? 'asleep' : d.status === 'connecting' ? 'asleep' : 'none';
-  const text = off ? 'Headset off' : st === 'live' && d.battery?.charging ? 'Charging' : { live: 'Connected', asleep: d.status === 'connecting' ? 'Connecting' : 'Asleep', none: 'Not connected' }[st];
-  return h('div', { class: `link ${st}`, role: 'status', 'aria-label': text },
-    h('span', { class: 'link-label' }, text),
-    h('span', { class: 'link-track' }, h('i'), h('i'), h('i')),
-    h('span', { class: 'link-pc' }, icon('tower')));
-}
-
 // Batteries Windows already knows (22 Oct 2026, Shawn: "work with ANY headset, mouse, keyboard"): any connected Bluetooth
 // headset, earbuds, controller or mouse with its level, read-only from Windows (GET /api/bluetooth, at most once a
 // minute here). Shown only when there is one; a level Windows kept from before the device disconnected is left out.
@@ -425,6 +461,32 @@ function batteries(redraw) {
       h('i', { style: { '--lvl': `${Math.max(4, Math.min(100, d.battery))}%` } }), h('span', {}, d.name), h('b', {}, `${d.battery}%`))));
 }
 
+// One profile is "in use" (fix 8): the one auto-switch put on for a running game; otherwise, of the profiles the devices
+// match now, the one applied last from here, then the "no game is running" profile, then the first that matches.
+let lastApplied = null;
+function inUse(list) {
+  if (!list?.length) return null;
+  if (auto.active && list.some((p) => p.name === auto.active)) return auto.active;
+  const names = list.filter((p) => { try { return !diff(p).some((r) => !r.blocked); } catch { return false; } }).map((p) => p.name);
+  return [lastApplied, auto.settings.defaultProfile].find((n) => n && names.includes(n)) || names[0] || null;
+}
+function profileSwitch(go) {
+  if (!profiles?.length) return button('Profiles', () => go('profiles'), { kind: 'ghost small', ic: 'profiles' });
+  const on = inUse(profiles);
+  return h('div', { class: 'desk-profiles', role: 'group', 'aria-label': 'Profile' },
+    ...profiles.slice(0, 6).map((p) => h('button', { class: p.name === on ? 'sel' : '', 'aria-pressed': String(p.name === on), title: p.name === on ? `${p.name} is in use` : `Use ${p.name}`,
+      onclick: async (e) => {
+        const b = e.currentTarget; b.classList.add('pending');
+        try {
+          const r = await apply(p);
+          lastApplied = p.name;
+          // no pop-up for a plain success: the switch shows it (fix: fewer pop-ups); a failure says what failed
+          if (r.failed) toast(`Profile "${p.name}": ${r.failed} not changed`, 'bad', { detail: `${r.done} changed, ${r.failed} failed, ${r.skipped} skipped` });
+        } catch (x) { toast(`Profile "${p.name}" not applied`, 'bad', { detail: x.message }); } finally { b.classList.remove('pending'); ctx?.redraw(); }
+      } }, p.name)),
+    profiles.length > 6 ? button('More', () => go('profiles'), { kind: 'ghost small' }) : null);
+}
+
 export default {
   id: 'overview', title: 'Overview', icon: 'overview',
   // handled in place (see patchBay): no page redraw for a device or activity change
@@ -434,19 +496,16 @@ export default {
   },
   render({ go, fresh, redraw }) {
     ctx = { go, redraw };
-    levelSoon();
     loadBatteryEstimates(redraw);
     if ((fresh || profiles === null) && !loading) {
       loading = true;
       loadProfiles().then((p) => { profiles = p; loading = false; redraw(); });
     }
+    if (fresh) showFeed = false;
     // only the devices this PC has (core/devices.js shownDevices); all three until one has been seen
     const list = shownDevices();
-    const live = list.filter((d) => d.status === 'connected').length;
-    const hour = new Date().getHours();
-    const hello = hour < 5 ? 'Late session' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-    return h('div', { class: 'ov' },
-      // the page's name for screen readers; the tiles are the page's heading on screen (11 Nov 2026 audit: no h1)
+    return h('div', { class: `ov desk-map${showFeed ? ' with-feed' : ''}` },
+      // the page's name for screen readers; the desk is the page's heading on screen (11 Nov 2026 audit: no h1)
       h('h1', { class: 'sr-only' }, 'Overview'),
 
       isDemo() ? h('div', { class: 'banner info' }, icon('shield'), h('div', { class: 'grow' }, h('b', {}, 'Demo mode'),
@@ -454,17 +513,15 @@ export default {
       oneDriveBanner(redraw, fresh),
       supportedNow(redraw, fresh),
       setupCard(redraw),
-      noDevicesYet() ? firstRun(go, redraw)
-        : h('div', { class: 'bays', style: { '--bays': list.length } }, ...list.map((d) => bay(d, go, redraw))),
-      batteries(redraw),
-      h('div', { class: 'grid ov-bottom' },
-        card([h('h2', {}, 'Profiles'), h('span', { class: 'spacer' }), ...pcChips(go, redraw), gameModeLine() ? h('span', { class: 'pill accent' }, gameModeLine()) : null, button('Manage', () => go('profiles'), { kind: 'ghost small' })],
-          profiles?.length
-            ? h('div', { class: 'ov-profiles' }, ...profiles.map((p, i) => button(p.name, async () => {
-              const r = await apply(p);
-              toast(`Profile "${p.name}" applied`, r.failed ? 'bad' : 'good', { detail: `${r.done} changed, ${r.failed} failed, ${r.skipped} skipped` });
-            }, { kind: 'small', ic: 'profiles' })))
-            : h('div', { class: 'feed-empty' }, 'No profiles yet.')),
-        card([h('h2', {}, 'Activity'), h('span', { class: 'spacer' }), gpuChip(go)], feed())));
+      noDevicesYet() ? firstRun(go, redraw) : desk(list, go, redraw),
+      h('div', { class: 'desk-strip' },
+        profileSwitch(go),
+        gameModeLine() ? h('span', { class: 'pill accent' }, gameModeLine()) : null,
+        ...pcChips(go, redraw),
+        h('span', { class: 'spacer' }),
+        batteries(redraw),
+        gpuChip(go)),
+      latestLine(),
+      showFeed ? Object.assign(card([h('h2', {}, 'Activity')], feed()), { className: 'panel ov-activity' }) : null);
   },
 };

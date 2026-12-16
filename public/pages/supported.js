@@ -3,7 +3,7 @@
 // (Show) and from Search (Ctrl+K). The list comes from GET /api/supported-devices (helpers/supported-devices.mjs: the
 // device library and each driver's declared settings; no device is opened). What works for any device is written here.
 import { h, icon } from '../ui/dom.js';
-import { card, row, button, pill } from '../ui/controls.js';
+import { card, row, button } from '../ui/controls.js';
 import { topbar } from './common.js';
 
 let data = null, failed = false, loading = false;
@@ -35,17 +35,19 @@ const ANY = [
   ['Bluetooth batteries', 'Battery level.'],
 ];
 
-const PILL = { works: 'good', reads: 'warn', untried: '' };
+const DOT = { works: 'good', reads: 'warn', untried: '' };
 const list = (xs) => xs.join(', ');
+// the first few and "and N more" (16 Dec 2026, the redesign's Tidy pick: short lines); the whole list on hover
+const few = (xs, n) => (xs.length > n ? `${xs.slice(0, n).join(', ')} and ${xs.length - n} more` : list(xs));
 // a tighter row than Settings' (this page lists about twenty), as Settings' Optional tools row does
 const tight = (r) => { r.style.padding = '8px 0'; const d = r.querySelector('.srow-desc'); if (d) d.style.maxWidth = 'none'; return r; };
+// one badge style for every state: a neutral pill with the state's dot
+const badge = (st) => h('span', { class: `sup-badge ${DOT[st.key] ?? ''}` }, h('i', { 'aria-hidden': 'true' }), st.label);
 function driverRow(r) {
-  const lines = [];
-  if (r.changes.length) lines.push(`Changes ${list(r.changes)}.`);
-  if (r.reads.length) lines.push(`${r.changes.length ? 'Also reads' : 'Reads'} ${list(r.reads)}.`);
-  if (!r.changes.length && !r.reads.length) lines.push('Names the device only.');
-  const desc = h('span', {}, ...lines.flatMap((t, i) => (i ? [h('br'), t] : [t])));
-  return tight(row(h('span', {}, h('b', {}, r.brand), ` ${r.models.short}`), desc, pill(r.status.label, PILL[r.status.key] ?? '')));
+  const full = [r.changes.length ? `Changes ${list(r.changes)}.` : '', r.reads.length ? `${r.changes.length ? 'Also reads' : 'Reads'} ${list(r.reads)}.` : ''].filter(Boolean).join(' ');
+  const short = r.changes.length ? `Changes ${few(r.changes, 2)}.` : r.reads.length ? `Reads ${few(r.reads, 2)}.` : 'Names the device only.';
+  const desc = h('span', { title: full || null }, short);
+  return tight(row(h('span', {}, h('b', {}, r.brand), ` ${r.models.short}`), desc, badge(r.status)));
 }
 
 // across the top, its rows in three columns (one on a phone)

@@ -89,6 +89,7 @@ const ui = {
   note: {},            // key -> { text, kind }: one plain line after something happened
   busy: null,          // the key being put back right now
   withWallpapers: false,   // Save a copy also puts the wallpapers in the file
+  other: null,         // the view-only group opened from the "Other copies" line
 };
 let wallpaperSize = null;   // { wallpaperBytes, wallpaperCount }, read when the page opens
 const loadWallpaperSize = async () => { if (isDemo()) return; try { wallpaperSize = await getJson('/api/setup-extras?size=1'); } catch { wallpaperSize = null; } rerender(); };
@@ -342,16 +343,20 @@ function backupRow(f, id, canRestore) {
 }
 
 function deviceCard(id, list) {
+  return card([icon(devices[id] ? id : 'backups'), h('h2', {}, devName(id))], ...deviceBody(id, list));
+}
+// a group's copies, newest first, the older ones folded (the device cards, and a view-only group opened from its line)
+function deviceBody(id, list) {
   const canRestore = !!devices[id];
   const open = ui.older.has(id);
   const first = list.slice(0, SHOWN), rest = list.slice(SHOWN);
   readWhy(open ? list : first, id);
-  return card([icon(devices[id] ? id : 'backups'), h('h2', {}, devName(id))],
+  return [
     h('div', { class: 'bk-list' }, ...first.map((f) => backupRow(f, id, canRestore))),
     rest.length && open ? h('div', { class: 'bk-list bk-older' }, ...rest.map((f) => backupRow(f, id, canRestore))) : null,
     rest.length ? h('button', { class: 'bk-more', 'aria-expanded': String(open), onclick: () => { if (open) ui.older.delete(id); else ui.older.add(id); rerender(); } },
       open ? 'Show fewer' : `Show ${rest.length} older`) : null,
-    canRestore ? null : h('div', { class: 'bk-sub' }, 'View only.'));
+    canRestore ? null : h('div', { class: 'bk-sub' }, 'View only.')];
 }
 
 function weeklyRow(f) {
@@ -420,15 +425,25 @@ export default {
     for (const d of shownDevices()) groups.set(d.id, []);
     const ids = Object.keys(devices);
     for (const f of files || []) { const g = groupOf(f.name, ids); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(f); }
-    const cards = [...groups].map(([id, list]) => (list.length ? deviceCard(id, list)
+    // the devices DeviceHub can put back up top; the view-only copies (Windows pointer, monitors, sound ...) as one line
+    // whose names open their card below (16 Dec 2026, the redesign's Tidy pick: 16 cards, most view only)
+    const all = [...groups];
+    const cards = all.filter(([id, list]) => devices[id] || !list.length).map(([id, list]) => (list.length ? deviceCard(id, list)
       : card([icon(devices[id] ? id : 'backups'), h('h2', {}, devName(id))], h('div', { class: 'feed-empty' }, 'None yet.'))));
+    const others = all.filter(([id, list]) => !devices[id] && list.length);
+    if (ui.other && !others.some(([id]) => id === ui.other)) ui.other = null;
+    const otherLine = others.length ? card([h('h2', {}, 'Other copies, view only')],
+      h('div', { class: 'bk-others' }, ...others.map(([id, list]) => h('button', { class: `bk-other${ui.other === id ? ' open' : ''}`, 'aria-expanded': String(ui.other === id),
+        onclick: () => { ui.other = ui.other === id ? null : id; rerender(); } }, devName(id), h('span', { class: 'faint' }, ` ${list.length}`)))),
+      ui.other ? h('div', { class: 'bk-other-open' }, h('h3', {}, devName(ui.other)), ...deviceBody(ui.other, groups.get(ui.other))) : null) : null;
     return h('div', {},
       // Get help (area backups): a go-back that failed shows its red line here, and the report carries it
       topbar('Backups'),
       h('div', { class: 'bk-top' }, setupCard()),
       // a new PC with no devices and no backups yet: said, not an empty grid (1 Nov 2026, a new-setup audit)
       files === null ? h('div', { class: 'faint' }, 'Reading…') : cards.length ? h('div', { class: 'grid three top bk-grid' }, ...cards)
-        : h('div', { class: 'feed-empty' }, 'No backups yet. One is saved before each change.'),
+        : others.length ? null : h('div', { class: 'feed-empty' }, 'No backups yet. One is saved before each change.'),
+      otherLine ? h('div', { class: 'bk-others-wrap' }, otherLine) : null,
       // once at the bottom (9 Nov 2026: it sat under the title; owner rule, a title stands alone)
       files?.length ? h('p', { class: 'faint', style: { margin: '16px 0 0' } }, 'A copy is saved before every change.') : null);
   },

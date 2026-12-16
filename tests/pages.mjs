@@ -1,9 +1,8 @@
 // npm test, part 2 (20 Oct 2026): opens every page of the running DeviceHub, live and demo, in a hidden Chrome window
 // and fails on any script error or an empty page. Read-only: opening a page only reads (devices, EQ, monitors).
 // Skipped, not failed, when DeviceHub is not running on this PC.
-import { spawn } from 'node:child_process';
+import { launch } from './chrome-profile.mjs';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -24,9 +23,8 @@ if (!pages.length) { console.log('pages: no PAGES list found in public/app.js');
 const chromes = [process.env.DEVICEHUB_CHROME || '', 'C:/Program Files/Google/Chrome/Application/chrome.exe', path.join(process.env.LOCALAPPDATA || '', 'Google/Chrome/Application/chrome.exe'), 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'];
 const exe = chromes.find((p) => fs.existsSync(p));
 if (!exe) { console.log('pages: skipped (no Chrome or Edge found)'); process.exit(0); }
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'devicehub-test-'));
 const dbg = 9300 + Math.floor(Math.random() * 600);
-const c = spawn(exe, ['--headless=new', `--remote-debugging-port=${dbg}`, `--user-data-dir=${profile}`, '--no-first-run', ...(process.env.DEVICEHUB_CHROME ? ['--no-sandbox'] : []), 'about:blank'], { stdio: 'ignore' });
+const { c, close: closeChrome } = launch(exe, ['--headless=new', `--remote-debugging-port=${dbg}`, '--no-first-run', ...(process.env.DEVICEHUB_CHROME ? ['--no-sandbox'] : []), 'about:blank']);
 let t; for (let i = 0; i < 150 && !t; i++) { try { t = await (await fetch(`http://127.0.0.1:${dbg}/json`)).json(); } catch { await sleep(200); } }
 const ws = new WebSocket(t.find((x) => x.type === 'page').webSocketDebuggerUrl); await new Promise((r) => ws.addEventListener('open', r));
 let n = 0; const w = new Map(); const errors = [];
@@ -45,8 +43,7 @@ for (const q of ['', '?demo']) for (const pg of pages) {
   if (errors.length) bad.push(`${where}: ${[...new Set(errors)].join(' | ')}`);
   else if (!filled) bad.push(`${where}: empty page`);
 }
-ws.close(); c.kill();
-try { fs.rmSync(profile, { recursive: true, force: true }); } catch {}
+ws.close(); closeChrome();
 console.log(`opened ${pages.length * 2} pages (live and demo)`);
 if (bad.length) { console.log(`\n${bad.length} problem${bad.length === 1 ? '' : 's'}:\n- ${bad.join('\n- ')}`); process.exit(1); }
 console.log('pages: all good');

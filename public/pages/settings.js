@@ -438,7 +438,7 @@ function helpCard() {
   box.style.marginTop = '0';
   // the automatic problem reports' switch (helpers/auto-report.mjs) on the same line as the Get help button, so the
   // card is no taller (Settings fits one screen at 1650 x 910); an open report pushes it under the report
-  return card([h('h2', {}, 'Get help'), h('span', { class: 'spacer' }), pick], h('div', { class: 'gh-line' }, box, autoReportSwitch(), shareSwitch(rerender)), safetyLine());
+  return card([h('h2', {}, 'Get help'), h('span', { class: 'spacer' }), pick], h('div', { class: 'gh-line' }, box), h('div', { class: 'gh-switches' }, autoReportSwitch(), shareSwitch(rerender)), safetyLine());
 }
 // Safety (24 Oct 2026, Shawn: "the safety box in settings can just be minimized somewhere on the get help area"): one
 // line in Get help; Show all opens the full list in place; the Self-test button and its results stay with it
@@ -566,25 +566,14 @@ export default {
     if (self === null) loadSelf();
     if (syncSt === null) loadSyncPower();
     if (oneDrive === null) loadOneDrive();
-    // one screen, no scrolling (Shawn, 21 Oct 2026): three columns; Appearance is alone in the first and stretches to
-    // the tallest column (style.css .settings-cols); the safety promises are one line in Get help (24 Oct 2026).
-    // (data-no-jump only scopes the tighter rows now).
-    return h('div', { 'data-no-jump': '', class: 'settings-page' },
+    // Two columns of cards that grow to fit, one page scroll (16 Dec 2026, the redesign's Tidy pick and fix 2: the
+    // one-screen layout of 21 Oct cut its own cards off and gave the page three scroll bars).
+    return h('div', { class: 'settings-page' },
       topbar('Settings'),
       h('div', { class: 'grid settings-cols top' },
-        h('div', { class: 'stack' }, appearanceCard(), backupsCard(() => { if (location.hash === '#/settings') rerender(); })),
-        h('div', { class: 'stack' }, card([h('h2', {}, 'Startup')],
-          selfRow(),
-          row('Start with Windows', null,
-            toggle({ value: !!startup, disabled: startup === null || isDemo(), label: 'start with windows', onCommit: setStartup })),
-          // Optional tools sits here with the updates since 22 Oct 2026 (it was in the DeviceHub card; the third column
-          // no longer fitted one screen at 1650 x 910)
-          ...syncRows(), toolsRows(), ...updatesRows()), helpCard()),
-        h('div', { class: 'stack' }, healthCard(),
-          // its rows as tight as Optional tools' (22 Oct 2026: the Supported devices row was added without making the
-          // column taller than it was)
+        h('div', { class: 'stack' }, appearanceCard(), healthCard(),
           card([h('h2', {}, 'DeviceHub')], ...tight(
-            row('Share DeviceHub', null, button('Copy link', copyDownloadLink, { kind: 'small', ic: 'external' })),
+            row('Share DeviceHub', null, button('Copy link', copyDownloadLink, { kind: 'ghost small', ic: 'external' })),
             publishRow(),
             // the devices DeviceHub runs and what each gets (pages/supported.js, 22 Oct 2026): a page of its own, not a dialog
             // Setup lives here once nothing needs the person (its sidebar entry goes away then; app.js paintSetupNav)
@@ -593,6 +582,12 @@ export default {
             setupFileRow(),
             isDemo() ? null : row('Files', null, button('Open folder', () => fetch('/api/reveal', { method: 'POST' }), { kind: 'ghost small', ic: 'external' })),
             isDemo() ? null : row('Demo mode', null, button('Open demo', () => window.open('/?demo#/overview', '_blank'), { kind: 'ghost small', ic: 'play' })),
-            isDemo() ? null : row('Uninstall', 'Backups are kept.', button('Uninstall', uninstall, { kind: 'ghost small danger' })))))));
+            isDemo() ? null : row('Uninstall', 'Backups are kept.', button('Uninstall', uninstall, { kind: 'ghost small danger' }))))),
+        h('div', { class: 'stack' }, card([h('h2', {}, 'Startup')],
+          selfRow(),
+          row('Start with Windows', null,
+            toggle({ value: !!startup, disabled: startup === null || isDemo(), label: 'start with windows', onCommit: setStartup })),
+          ...syncRows(), toolsRows(), ...updatesRows()), helpCard(),
+          backupsCard(() => { if (location.hash === '#/settings') rerender(); }))));
   },
 };

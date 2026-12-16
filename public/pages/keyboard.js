@@ -4,7 +4,7 @@ import { h, icon } from '../ui/dom.js';
 import { card, row, slider, stepper, button, toggle } from '../ui/controls.js';
 import { dropdown } from '../ui/dropdown.js';
 import { devices, write, writeBatch, isDemo, prepare } from '../core/devices.js';
-import { topbar, connectState, deviceActions, vendorNote, kv, statusPill, isAway, awayBanner, undoButton, checkAnswer } from './common.js';
+import { topbar, connectState, deviceActions, vendorNote, kv, statusPill, isAway, awayBanner, undoButton, checkAnswer, devSummary } from './common.js';
 import { modal } from '../ui/overlay.js';
 import { keyName, shortName, isSpecialKey, isDangerous, pickerGroups, hex, CODE_TO_HID, EFFECTS } from '../devices/keycodes.js';
 import { hsv255ToHex, rgbToHsv255 } from '../devices/keyboard-adapter.js';
@@ -388,14 +388,22 @@ export default {
       return h('div', {}, head, connectState(dev, 'Close VIA and the maker\'s app, plug in the cable, then press Connect.'), viaHelp());
     }
     const s = a.session;
+    // the figures at the top (16 Dec 2026 redesign, fix 4): layers, backlight and effect, from the readings it already has
+    const v = dev.values || {};
+    const stat = (b, t) => h('div', { class: 'stat' }, h('b', {}, b), h('span', {}, t));
+    const effect = EFFECTS[v.effect];
+    const stats = h('section', { class: 'hero' }, h('div', {}, h('div', { class: 'hero-stats' },
+      s.info?.layers ? stat(String(s.info.layers), 'layers') : null,
+      v.brightness != null ? stat(`${v.brightness >= 250 ? 100 : Math.round((v.brightness / 255) * 100)}%`, 'backlight') : null,
+      effect ? stat(effect === 'solid color' ? 'Solid' : effect[0].toUpperCase() + effect.slice(1), 'effect') : null)));
+    // Knob, Lighting and Macros as three even cards (16 Dec 2026 redesign, "A · Tidy")
+    const three = () => h('div', { class: 'grid three kb-three', style: { marginTop: '18px' } }, knobPanel(s), lightingPanel(dev), macroPanel(s));
     if (!s.keymap || s.layout?.none) {
-      return h('div', {}, head, awayBanner(dev), viaGate(dev), noLayoutCard(dev, s),
-        h('div', { class: 'grid two', style: { marginTop: '18px' } },
-          h('div', { class: 'stack' }, knobPanel(s), lightingPanel(dev)),
-          macroPanel(s)),
+      return h('div', {}, devSummary(head, awayBanner(dev), stats), viaGate(dev), noLayoutCard(dev, s),
+        three(),
         h('div', { style: { marginTop: '18px' } }, card([h('h2', {}, 'Device'), h('span', { class: 'spacer' }), deviceActions(dev)], kv(dev.info), h('div', { style: { marginTop: '14px' } }, vendorNote(a)))));
     }
-    return h('div', {}, head, awayBanner(dev), viaGate(dev),
+    return h('div', {}, devSummary(head, awayBanner(dev), stats), viaGate(dev),
       card([h('h2', {}, 'Key mapping'),
         h('span', { class: 'spacer' }),
         ui.tester ? h('span', { class: 'tester-count faint', style: { fontSize: '12.5px' } }, testerCount()) : null,
@@ -414,9 +422,7 @@ export default {
           h('span', {}, h('i', { style: { background: 'color-mix(in srgb, var(--accent) 22%, #3a3934)' } }), 'layer / media / lighting'),
           h('span', {}, h('i', { style: { background: 'var(--signal)', borderRadius: '50%' } }), 'changed this session'),
           h('span', {}, icon('shield', 'ic'), 'Reset keys blocked'))),
-      h('div', { class: 'grid two', style: { marginTop: '18px' } },
-        h('div', { class: 'stack' }, knobPanel(s), lightingPanel(dev)),
-        macroPanel(s)),
+      three(),
       h('div', { style: { marginTop: '18px' } }, card([h('h2', {}, 'Device'), h('span', { class: 'spacer' }), deviceActions(dev)], kv(dev.info), h('div', { style: { marginTop: '14px' } }, vendorNote(a)))));
   },
 };
