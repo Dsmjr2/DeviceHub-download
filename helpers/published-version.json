@@ -1,10 +1,7 @@
 {
-  "version": "1.91",
-  "commit": "0beba0930b4b43eadd25508cfdab1b4084e39a56",
+  "version": "1.92",
+  "commit": "d7381f3acf00f5e516494efa54fc577212b4e920",
   "notes": [
-    "Redesign: review fixes",
-    "Redesign: polish after review",
-    "Redesign: desk map Overview and Lighting, Glance Profiles and Learn…",
-    "Redesign: style blocks"
+    "Tray reads DeviceHub's state with HTTP/1.0, so its hidden window…"
   ]
 }

@@ -238,14 +238,17 @@ fn api(path: &str, body: Option<&Value>) -> Option<Value> {
     let _ = stream.set_read_timeout(Some(timeout));
     let _ = stream.set_write_timeout(Some(timeout));
 
+    // HTTP/1.0 (16 Dec 2026): to a 1.1 request Node answers /api/agent/state chunked, which this reader cannot parse,
+    // so every status read failed, and after 6 misses (60 s) the tray ended itself and with it the hidden window that
+    // gets Windows' plug-in messages (server.log "[tray] the hidden window was gone" every minute since 15 Dec).
     let req = if let Some(b) = body {
         let json_str = b.to_string();
         format!(
-            "POST {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{json_str}",
+            "POST {path} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{json_str}",
             json_str.len()
         )
     } else {
-        format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n")
+        format!("GET {path} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n")
     };
     stream.write_all(req.as_bytes()).ok()?;
     let mut resp = Vec::new();
