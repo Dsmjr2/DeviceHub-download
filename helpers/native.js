@@ -109,7 +109,7 @@ function start() {
   const logKey = `${choice.kind}:${choice.reason}`;
   if (helperChoiceLogged !== logKey) {
     helperChoiceLogged = logKey;
-    console.log(`[helper] running ${standIn ? 'stand-in' : useRust ? 'Rust' : 'C#'} helper (${choice.reason})`);
+    console.log(`[helper] running ${standIn ? 'stand-in' : useRust ? 'Rust' : 'C# (basic mode)'} helper (${choice.reason})`);
   }
   const p = standIn || /\.m?js$/i.test(targetExe)
     ? spawn(process.execPath, [targetExe], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })

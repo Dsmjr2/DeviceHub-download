@@ -18,7 +18,6 @@ check(J(kbColorKeys({ adapter, values: { effect: 5 }, off: true })) === J([['bri
 const lighting = fs.readFileSync(new URL('../public/pages/lighting.js', import.meta.url), 'utf8');
 const overview = fs.readFileSync(new URL('../public/pages/overview.js', import.meta.url), 'utf8');
 check(/kbColorKeys\(/.test(lighting), 'Apply to all uses it');
-check(/localStorage\.setItem\('kb-last-effect'/.test(overview), 'the Overview tile remembers the last effect too (its Lights switch brings it back)');
 
 if (fails.length) { console.error('FAIL:', fails.join('; ')); process.exit(1); }
 console.log(`kb-lights (Apply to all turns a switched-off keyboard back on): all ${n} passed`);

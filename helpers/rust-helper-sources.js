@@ -4,6 +4,8 @@
 // when "rustHelper": false is in data/settings.json, DEVICEHUB_CSHARP_HELPER=1 is set, the Rust exe is missing or not
 // built from these sources (a copy that merged newer Rust sources keeps C# until a release brings the new exe), or
 // the Rust helper stopped 3 times in 10 minutes.
+// C# is frozen (15 Dec 2026, Shawn): it is basic mode, kept working (devices, sound, tray; tests/helper-parity.mjs)
+// but new helper features go into Rust only. JS that uses a Rust-only op must cope with C# refusing it.
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');

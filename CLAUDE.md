@@ -213,7 +213,9 @@ helpers/native/            the Windows helper (C#, built on start with Windows' 
 helpers/native-rs/         the Rust helper, the default since 18 Nov 2026 (helpers/rust-helper-sources.js, built by
                            helpers/build-rust-helper.mjs; the zip carries it ready-built, so publishing needs Rust). C#
                            (helpers/native/) is the fallback: data/settings.json "rustHelper": false,
-                           DEVICEHUB_CSHARP_HELPER=1, a missing or stale Rust exe, or 3 Rust stops in 10 minutes
+                           DEVICEHUB_CSHARP_HELPER=1, a missing or stale Rust exe, or 3 Rust stops in 10 minutes. C# is frozen
+                           (15 Dec 2026): basic mode only, fixed but never extended; new helper features go in Rust
+                           only, and their JS copes with C# refusing the op
 public/devices/            the drivers: one adapter per device slot (mouse-adapter.js, headset-adapter.js,
                            keyboard-adapter.js) over a protocol file (pulsar.js, via.js, the HS80 code in helpers/)
 public/pages/              one page per sidebar entry (mouse.js, headset.js, keyboard.js, ...; fans.js is the PC page)

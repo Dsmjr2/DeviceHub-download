@@ -1,7 +1,8 @@
 {
-  "version": "1.89",
-  "commit": "6c1654b6763e60942491bdb1fbf629ca2c9cffd4",
+  "version": "1.90",
+  "commit": "46a05e805f65a7ec20a2e32da703925fcc916ae2",
   "notes": [
-    "Headset cable picked up the moment Windows' sound system sees it…"
+    "Overview tiles open their page on click; small view removed",
+    "C# helper frozen as basic mode; new helper features go in Rust only"
   ]
 }
