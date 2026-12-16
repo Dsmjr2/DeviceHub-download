@@ -1026,7 +1026,7 @@ pre.json { margin: 0; max-height: 50vh; overflow: auto; font: 12px/1.5 var(--mon
 .first-found { margin: 14px 0 6px; } .first-found h3 { font-size: 14px; margin: 0 0 6px; } .first-found .pc-other { padding: 8px 0; } .first-found .grow { flex: 1; }
 .eq-off { display: flex; align-items: center; gap: 12px; padding: 10px 14px; margin: 0 0 14px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); background: color-mix(in srgb, var(--warn) 10%, transparent); font-size: 13px; } .eq-off .grow { flex: 1; }
 .temp-graph-wrap { display: flex; gap: 12px; align-items: stretch; margin: 4px 0 8px; } .temp-graph { flex: 1; height: 56px; width: 100%; } .temp-graph-scale { display: flex; flex-direction: column; justify-content: space-between; font-size: 12px; color: var(--muted); min-width: 64px; } .temp-graph-scale small { font-size: 11px; }
-.gpu-chip { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; border: 0; } .gpu-chip svg { width: 14px; height: 14px; } .gpu-chip[hidden] { display: none; }
+
 .hero-art.generic-art { display: grid; place-items: center; color: var(--c-headset); } .hero-art.generic-art svg { width: 150px; height: 150px; opacity: .6; stroke-width: 1.1; }
 /* loading bars (Settings: updating, syncing; 21 Oct 2026): a percentage, or a sweep while the length is unknown */
 .loadbar-wrap { display: grid; gap: 6px; margin-top: 4px; width: 100%; min-width: 0; }
@@ -3057,29 +3057,31 @@ html[data-skin="coral-reef"] .text.dd { background: rgba(1, 22, 28, .6); border:
 html[data-skin="coral-reef"] .text.dd:hover:not(:disabled), html[data-skin="coral-reef"] .text.dd.open { border-color: var(--turq); }
 html[data-skin="coral-reef"] .dd .dd-chev { color: var(--turq); }
 
-/* ---------- 3. Black: True OLED Pitch-Black Stealth (html[data-skin="black"]) ----------
-   Zero ambient pool haze, pure #000000 OLED void, obsidian #050507 matte cards with razor-sharp specular white rims,
-   crisp white typography, and high-contrast stealth controls. */
+/* ---------- 3. Black (html[data-skin="black"]) ----------
+   Pure #000000 everywhere (16 Dec 2026, Shawn: "make the black theme actually black"): the page, the sidebar, cards,
+   dialogs and menus are all black, told apart by thin white rims only; no glass sheen, no grain, no haze. */
 html[data-skin="black"] {
   --bg: #000000;
-  --panel: rgba(255, 255, 255, .035); --panel-2: rgba(255, 255, 255, .065); --panel-solid: #050507;
+  --panel: rgba(255, 255, 255, .035); --panel-2: rgba(255, 255, 255, .065); --panel-solid: #000000;
   --raise: rgba(255, 255, 255, .075); --sunk: #000000;
   --line: rgba(255, 255, 255, .1); --line2: rgba(255, 255, 255, .22);
   --text: #ffffff; --muted: rgba(245, 245, 250, .72); --faint: rgba(235, 235, 245, .58);
-  --glass: linear-gradient(180deg, rgba(255, 255, 255, .045), rgba(255, 255, 255, .012));
-  --rim: inset 0 1px 0 rgba(255, 255, 255, .2), inset 0 -1px 0 rgba(255, 255, 255, .04);
-  --lift: 0 20px 44px -18px #000000;
-  --card: #050507; --card-solid-a: #070709; --card-solid-b: #030304;
-  --dialog-a: rgba(12, 12, 15, .96); --dialog-b: rgba(5, 5, 7, .96);
+  --glass: linear-gradient(#000000, #000000);
+  --rim: 0 0 transparent;
+  --lift: 0 0 transparent;
+  --cutout: #000000;
+  --card: #000000; --card-solid-a: #000000; --card-solid-b: #000000;
+  --dialog-a: #000000; --dialog-b: #000000;
 }
 html[data-skin="black"]:not([data-picture]) body::before { opacity: 0; }
-html[data-skin="black"] body::after { opacity: .22; }
+html[data-skin="black"] body::after { opacity: 0; }
 html[data-skin="black"] :is(.rail, .panel, .bay, .hero, .profile, .toast, .modal, .palette),
 html[data-skin="black"] #main :is(.panel, .bay, .hero, .profile) {
-  background: var(--glass), var(--card); border: 1px solid rgba(255, 255, 255, .13); box-shadow: var(--rim), var(--lift); }
+  background: #000000; border: 1px solid rgba(255, 255, 255, .14); box-shadow: none; }
 html[data-skin="black"] :is(.bay:hover, .profile:hover) { border-color: rgba(255, 255, 255, .36); }
 html[data-skin="black"] .nav.active { background: rgba(255, 255, 255, .14); color: #ffffff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .32), 0 0 0 1px rgba(255, 255, 255, .16); }
 html[data-skin="black"] .nav.active .ic { color: #ffffff; }
+html[data-skin="black"] .text.dd { background: #000000; }
 
 /* ---------- 4. Espresso: Warm Roast & Café Crema (html[data-skin="espresso"]) ----------
    Deep roasted coffee bean backdrop, warm crema & caramel highlights, toasted walnut glass panes with brass/copper
@@ -3494,11 +3496,20 @@ html.theme-switch *, html.theme-switch *::before, html.theme-switch *::after { t
 .desk-strip { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .desk-strip .spacer { flex: 1; }
 .desk-strip .ov-batteries { margin: 0; }
-.desk-profiles { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 999px; background: var(--sunk); border: 1px solid var(--line); }
-.desk-profiles button { border: 0; background: none; color: var(--muted); font: 500 14px var(--ui); padding: 7px 14px; border-radius: 999px; transition: background .12s, color .12s; }
-.desk-profiles button:hover { color: var(--text); }
-.desk-profiles button.sel { background: rgba(255, 255, 255, .15); color: var(--text); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2); }
-.desk-profiles button.pending { opacity: .6; }
+/* the PC's readings and the quick buttons under the desk (16 Dec 2026, in place of the profile switch) */
+.desk-vitals { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 8px; }
+.vital { display: grid; gap: 2px; justify-items: start; padding: 12px 16px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color .12s, background .12s; }
+.vital:hover { border-color: var(--line2); }
+.vital b { font: 600 20px/1.2 var(--ui); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vital span { font: 400 14px var(--ui); color: var(--muted); }
+.desk-quick { display: flex; flex-wrap: wrap; gap: 8px; }
+.quick { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: 500 14px var(--ui); transition: border-color .12s, background .12s, color .12s; }
+.quick .ic { width: 16px; height: 16px; color: var(--muted); }
+.quick:hover:not(:disabled) { border-color: var(--line2); }
+.quick.on { background: var(--signal); border-color: var(--signal); color: var(--signal-ink); }
+.quick.on .ic { color: var(--signal-ink); }
+.quick.pending { opacity: .6; }
+@media (max-width: 760px) { .desk-vitals .vital:last-child:nth-child(odd) { grid-column: 1 / -1; } }
 .desk-latest { display: flex; align-items: center; gap: 12px; width: 100%; padding: 6px 4px; border: 0; background: none; color: var(--muted); font: 400 14px var(--ui); text-align: left; cursor: pointer; border-radius: 10px; }
 .desk-latest .grow { display: flex; gap: 12px; min-width: 0; }
 .desk-latest .grow span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

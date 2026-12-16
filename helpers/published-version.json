@@ -1,7 +1,9 @@
 {
-  "version": "1.92",
-  "commit": "d7381f3acf00f5e516494efa54fc577212b4e920",
+  "version": "1.93",
+  "commit": "319148db1319407cd6c47cdd79a1d1fcf4a0fd0b",
   "notes": [
-    "Tray reads DeviceHub's state with HTTP/1.0, so its hidden window…"
+    "Black: transparent shadows instead of none",
+    "Overview readings every 5 s; mic button follows the headset",
+    "Black theme is pure black"
   ]
 }

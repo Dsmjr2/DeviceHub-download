@@ -70,7 +70,7 @@ check(/onChange\(\(id\) => \{ if \(isHidden\(\)\) \{ changedWhileHidden = true; 
 check(/if \(!isHidden\(\) && changedWhileHidden\) \{ changedWhileHidden = false; pageChanged\('\*'\); \}/.test(app), 'it redraws once when shown again');
 check(!/setInterval\(/.test(app.replace(/\/\/[^\n]*/g, '')), 'app.js has no plain setInterval left');
 check(/if \(document\.hidden \|\| /.test(src('public/pages/eq-panel.js')), 'the Equalizer card reads nothing while hidden');
-check(/if \(document\.hidden\) return;/.test(src('public/pages/overview.js')), 'the Overview\'s GPU chip reads nothing while hidden');
+check(/vitalsStop = everyVisible\(\(\) => readVitals\(redraw\), 5000\)/.test(src('public/pages/overview.js')), 'the Overview\'s PC readings read nothing while hidden (everyVisible)');
 // the stream's reconnect check keeps running while hidden (device reconnects are never missed)
 check(/if \(es\.readyState !== ESource\.CLOSED\) return;/.test(src('public/core/events.js')), 'the live stream is still replaced when it drops, hidden or not');
 
@@ -78,7 +78,7 @@ check(/if \(es\.readyState !== ESource\.CLOSED\) return;/.test(src('public/core/
 const setup = src('public/pages/setup.js');
 check(/\} else if \(sig !== lastLive && Date\.now\(\) - bgAt > 30000\) \{[\s\S]{0,400}?loadSummary\(\);\s*\}/.test(setup), 'a device status change re-reads only the Setup summary');
 check(/if \(summaryPending\) return;/.test(setup) && /\(st\.summary === undefined && !summaryPending\)/.test(setup), 'a slow first Setup summary does not start the seven reads again on every redraw');
-check(/gpuTimer = setInterval\(tick, 15000\)/.test(src('public/pages/overview.js')), 'the Overview GPU chip reads every 15 s');
+check(/if \(!onOverview\(\)\) \{ vitalsStop\?\.\(\); vitalsStop = null; return; \}/.test(src('public/pages/overview.js')), 'the Overview\'s PC readings stop when the Overview is left');
 // the server side of idle: no window = no window branding call, a slower settings sync; auto-switch asks the helper
 // that already runs for the program names (tasklist only as a fallback)
 const server = src('server.js');

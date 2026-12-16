@@ -1,14 +1,14 @@
-// Overview: one bay per device, quick profiles and the activity feed.
+// Overview: one bay per device, the PC's readings, quick buttons and the activity feed.
 import { h, icon, fmt, dateTime } from '../ui/dom.js';
 import { tileOrder, dpiInUse } from '../core/tile-order.js';
 import { env } from '../core/env.js';
 import { button, card, loadBatteryEstimates, skeleton } from '../ui/controls.js';
-import { devices, activity, connect, isDemo, isRemote, shownDevices, noDevicesYet, stillLooking } from '../core/devices.js';
+import { devices, activity, connect, write, isDemo, isRemote, shownDevices, noDevicesYet, stillLooking } from '../core/devices.js';
 import { artOf, genericArtFor } from '../ui/art.js';
-import { onEvent, streamUp, streamId } from '../core/events.js';
+import { everyVisible } from '../core/visible-timer.js';
+import { closeAfterScreensOff } from '../core/idle-close.js';
 import { gameModeLine } from './game-mode-card.js';   // (27 Oct 2026) "Valorant mode on" under Profiles
-import { loadProfiles, apply, diff } from '../core/profiles.js';
-import { auto, prettyExe } from '../core/autoswitch.js';
+import { prettyExe } from '../core/autoswitch.js';
 import { EFFECTS } from '../devices/keycodes.js';
 import { meter, micState, dots, signal, colorDot } from '../ui/gauges.js';
 import { toast } from '../ui/overlay.js';
@@ -20,9 +20,6 @@ import { deviceRows, countNeeds, summaryLine } from '../core/setup-list.js';
 // Learn a device and Backups load only when used from here (27 Oct 2026: the Overview, the first page, loaded both)
 const learnThis = async (...a) => (await import('./learn.js')).learnThis(...a);
 const reviewSetup = async (...a) => (await import('./backups.js')).reviewSetup(...a);
-
-let profiles = null;
-let loading = false;
 
 // The keyboard's lighting effect by name ("Solid" for effect 1), not its number.
 const effectName = (n) => { const e = EFFECTS[n]; if (e == null) return n ?? '—'; const t = e === 'solid color' ? 'solid' : e.split(' ')[0]; return t[0].toUpperCase() + t.slice(1); };
@@ -384,28 +381,46 @@ function feed() {
     h('span', {}, a.text, a.n > 1 ? h('span', { class: 'faint' }, ` ×${a.n}`) : null))));
 }
 
-// the graphics card's temperature in a small chip (20 Oct 2026): read every 15 s (5 s until 26 Oct 2026: each read starts
-// nvidia-smi) only while the overview is open and shown (it
-// changes its own text, never redraws the page) and stops as soon as the overview is left; click = the PC page
-// (27 Oct 2026) On the live stream: the window says once that it shows the chip (POST /api/events/want) and DeviceHub
-// sends 'gpu' only when the temperature changes (helpers/gpu-watch.js); it asked /api/gpu every 15 s before. Leaving the
-// Overview or hiding the window says so too. Without the stream (it is reconnecting) the old 15 s read stands in.
-let gpuTimer = null, gpuText = null, gpuWired = false, gpuWanted = false;
+// The PC's readings under the desk (16 Dec 2026, Shawn: "dont show the profiles here but more informational values"):
+// the graphics card's temperature, load, power and memory and the processor's load, clock and temperature, read every
+// 5 s while the Overview shows (core/visible-timer.js: nothing while the window is hidden) and stopped when it is left.
+// The figures change in place; the page redraws only when a reading appears or goes. A click opens the PC page.
 const onOverview = () => location.hash === '#/overview' || location.hash === '' || location.hash === '#/';
-const showGpu = (tempC) => {
-  gpuText = tempC != null ? `GPU ${tempC} °C` : null;
-  const span = document.querySelector('.gpu-chip span');
-  if (span) span.textContent = gpuText || 'GPU';
-  document.querySelector('.gpu-chip')?.toggleAttribute('hidden', !gpuText);
-};
-const wantGpu = async () => {
-  const on = onOverview() && !document.hidden, id = streamId();
-  if (!id || on === gpuWanted) return;
-  gpuWanted = on;
-  try { await env.api('/api/events/want', { stream: id, gpu: on }); } catch { gpuWanted = false; }
-};
-// Gaming mode on and instant replay recording, at a glance (3 Nov 2026): two chips that open the PC page, read at most
-// every 10 s while the Overview shows (the page redraws itself only when one changes)
+const DEMO_VITALS = () => ({ gpu: { tempC: 60 + Math.round(Math.random() * 4), loadPct: 68 + Math.round(Math.random() * 8), powerW: 142, powerLimitW: 200, memUsedMB: 6100, memTotalMB: 12282 },
+  cpu: { tempC: 52, loadPct: 14 + Math.round(Math.random() * 6), clockMHz: 4310 } });
+let vitals = null, vitalsStop = null, vitalsKeys = '';
+const VITALS = [
+  ['gpuTemp', 'GPU temp', (v) => v.gpu?.tempC != null ? `${Math.round(v.gpu.tempC)} °C` : null],
+  ['gpuLoad', 'GPU load', (v) => v.gpu?.loadPct != null ? `${Math.round(v.gpu.loadPct)}%` : null],
+  ['gpuPower', 'GPU power', (v) => v.gpu?.powerW != null ? `${Math.round(v.gpu.powerW)} W` : null],
+  ['vram', 'GPU memory', (v) => v.gpu?.memUsedMB != null && v.gpu?.memTotalMB ? `${(v.gpu.memUsedMB / 1024).toFixed(1)} / ${Math.round(v.gpu.memTotalMB / 1024)} GB` : null],
+  ['cpuTemp', 'CPU temp', (v) => v.cpu?.tempC != null ? `${Math.round(v.cpu.tempC)} °C` : null],
+  ['cpuLoad', 'CPU load', (v) => v.cpu?.loadPct != null ? `${Math.round(v.cpu.loadPct)}%` : null],
+  ['cpuClock', 'CPU clock', (v) => v.cpu?.clockMHz ? `${(v.cpu.clockMHz / 1000).toFixed(2)} GHz` : null],
+];
+const shownVitals = () => (vitals ? VITALS.filter(([, , f]) => f(vitals) != null) : []);
+async function readVitals(redraw) {
+  if (!onOverview()) { vitalsStop?.(); vitalsStop = null; return; }
+  if (isDemo()) vitals = DEMO_VITALS();
+  else {
+    const [g, t] = await Promise.all([env.api('/api/gpu').catch(() => null), env.api('/api/temps').catch(() => null)]);
+    if (!onOverview()) return;   // left while it read
+    vitals = { gpu: g?.gpus?.[0]?.idle ? null : g?.gpus?.[0] || null, cpu: t?.cpu || null };
+  }
+  const keys = shownVitals().map(([k]) => k).join();
+  if (keys !== vitalsKeys) { vitalsKeys = keys; return redraw(); }
+  for (const [k, , f] of VITALS) { const el = document.querySelector(`.page.ov .vital[data-k="${k}"] b`); if (el) el.textContent = f(vitals); }
+}
+function vitalsRow(go, redraw) {
+  if (!vitalsStop) { vitalsStop = everyVisible(() => readVitals(redraw), 5000); setTimeout(() => readVitals(redraw)); }
+  const list = shownVitals();
+  if (!list.length) return null;
+  return h('div', { class: 'desk-vitals', role: 'group', 'aria-label': 'PC readings' },
+    ...list.map(([k, label, f]) => h('button', { class: 'vital', dataset: { k }, title: 'PC page', onclick: () => go('fans') }, h('b', {}, f(vitals)), h('span', {}, label))));
+}
+// Gaming mode and instant replay recording (3 Nov 2026), read at most every 10 s while the Overview shows (the page
+// redraws itself only when one changes): gaming mode is the Gaming mode button (16 Dec 2026), recording a chip that
+// opens the PC page and a Save replay button
 let pcNow = { gaming: false, recording: null }, pcAt = 0, pcTimer = null;
 function pcChips(go, redraw) {
   // the Overview redraws on device changes only: a look of its own every 10 s while it shows (and the window is seen)
@@ -417,31 +432,7 @@ function pcChips(go, redraw) {
       if (JSON.stringify(now) !== JSON.stringify(pcNow)) { pcNow = now; if (onOverview()) redraw(); }
     });
   }
-  return [
-    pcNow.gaming ? h('button', { class: 'pill accent', title: 'Gaming mode is on (PC page)', onclick: () => go('fans') }, 'Gaming mode on') : null,
-    pcNow.recording ? h('button', { class: 'pill good', title: 'Instant replay is recording (PC page)', onclick: () => go('fans') }, `Recording ${pcNow.recording}`) : null,
-  ];
-}
-function gpuChip(go) {
-  const el = h('button', { class: 'pill gpu-chip', title: 'GPU temperature', onclick: () => go('fans') }, icon('thermo'), h('span', {}, gpuText || 'GPU'));
-  const tick = async () => {
-    if (!onOverview()) { clearInterval(gpuTimer); gpuTimer = null; return; }
-    if (document.hidden) return;
-    if (isDemo()) return showGpu(61);
-    if (streamUp() && gpuWanted) return;
-    try { showGpu((await env.api('/api/gpu')).gpus?.[0]?.tempC ?? null); } catch { showGpu(null); }
-  };
-  if (!isDemo() && !gpuWired) {
-    gpuWired = true;
-    onEvent('gpu', (d) => { if (onOverview()) showGpu(d.tempC ?? null); });
-    onEvent('hello', () => { gpuWanted = false; wantGpu(); });   // a new stream (a reconnect) has a new id
-    addEventListener('hashchange', wantGpu);
-    document.addEventListener('visibilitychange', wantGpu);
-  }
-  wantGpu();
-  if (!gpuTimer) { gpuTimer = setInterval(tick, 15000); setTimeout(tick, 200); }
-  if (!gpuText) el.hidden = true;
-  return el;
+  return [pcNow.recording ? h('button', { class: 'pill good', title: 'Instant replay is recording (PC page)', onclick: () => go('fans') }, `Recording ${pcNow.recording}`) : null];
 }
 
 // Batteries Windows already knows (22 Oct 2026, Shawn: "work with ANY headset, mouse, keyboard"): any connected Bluetooth
@@ -461,30 +452,42 @@ function batteries(redraw) {
       h('i', { style: { '--lvl': `${Math.max(4, Math.min(100, d.battery))}%` } }), h('span', {}, d.name), h('b', {}, `${d.battery}%`))));
 }
 
-// One profile is "in use" (fix 8): the one auto-switch put on for a running game; otherwise, of the profiles the devices
-// match now, the one applied last from here, then the "no game is running" profile, then the first that matches.
-let lastApplied = null;
-function inUse(list) {
-  if (!list?.length) return null;
-  if (auto.active && list.some((p) => p.name === auto.active)) return auto.active;
-  const names = list.filter((p) => { try { return !diff(p).some((r) => !r.blocked); } catch { return false; } }).map((p) => p.name);
-  return [lastApplied, auto.settings.defaultProfile].find((n) => n && names.includes(n)) || names[0] || null;
-}
-function profileSwitch(go) {
-  if (!profiles?.length) return button('Profiles', () => go('profiles'), { kind: 'ghost small', ic: 'profiles' });
-  const on = inUse(profiles);
-  return h('div', { class: 'desk-profiles', role: 'group', 'aria-label': 'Profile' },
-    ...profiles.slice(0, 6).map((p) => h('button', { class: p.name === on ? 'sel' : '', 'aria-pressed': String(p.name === on), title: p.name === on ? `${p.name} is in use` : `Use ${p.name}`,
-      onclick: async (e) => {
-        const b = e.currentTarget; b.classList.add('pending');
-        try {
-          const r = await apply(p);
-          lastApplied = p.name;
-          // no pop-up for a plain success: the switch shows it (fix: fewer pop-ups); a failure says what failed
-          if (r.failed) toast(`Profile "${p.name}": ${r.failed} not changed`, 'bad', { detail: `${r.done} changed, ${r.failed} failed, ${r.skipped} skipped` });
-        } catch (x) { toast(`Profile "${p.name}" not applied`, 'bad', { detail: x.message }); } finally { b.classList.remove('pending'); ctx?.redraw(); }
-      } }, p.name)),
-    profiles.length > 6 ? button('More', () => go('profiles'), { kind: 'ghost small' }) : null);
+// Quick buttons under the desk (16 Dec 2026, Shawn: "needs more buttons here"): the PC's own switches, the same routes
+// as the PC and Monitors pages and Search. A plain success shows on the button itself, never in a pop-up; a failure says
+// what failed.
+const busy = (b, on) => { b.disabled = on; b.classList.toggle('pending', on); };
+const MUTE = 'mute:recording';
+// the mic button's state: '' (no button), 'on' or 'muted'; a headset change that alters it redraws the page (keepAlive)
+const micButton = () => { const hs = devices.headset; return hs?.status === 'connected' && hs.values?.[MUTE] != null ? (hs.values[MUTE] ? 'muted' : 'on') : ''; };
+let micShown = '';
+function quickButtons(go, redraw) {
+  const muteKey = MUTE, mic = micShown = micButton();
+  const canMute = !!mic, muted = mic === 'muted';
+  const toggle = (label, on, ic, onclick, title) => h('button', { class: `quick${on ? ' on' : ''}`, 'aria-pressed': String(!!on), title, onclick }, icon(ic), h('span', {}, label));
+  const act = (label, ic, onclick, title) => h('button', { class: 'quick', title, onclick }, icon(ic), h('span', {}, label));
+  return h('div', { class: 'desk-quick', role: 'group', 'aria-label': 'Quick buttons' },
+    toggle('Gaming mode', pcNow.gaming, 'bolt', async (e) => {
+      const b = e.currentTarget, want = !pcNow.gaming;
+      if (isDemo()) { pcNow = { ...pcNow, gaming: want }; return redraw(); }
+      busy(b, true);
+      try { const r = await env.api('/api/gaming-mode', { on: want }); if (r?.ok === false) throw new Error(r.why || 'not done'); pcNow = { ...pcNow, gaming: r?.on ?? want }; pcAt = Date.now(); }
+      catch (x) { toast(`Gaming mode not turned ${want ? 'on' : 'off'}`, 'bad', { detail: x.message }); }
+      finally { busy(b, false); redraw(); }
+    }, 'Best performance, no sleep, Wi-Fi scans paused; Off puts it all back'),
+    canMute ? toggle(muted ? 'Mic muted' : 'Mute mic', muted, 'mic', () => write('headset', muteKey, !muted, { label: 'Mic (Windows)', display: muted ? 'on' : 'muted' }).catch(() => {}), 'The mic in Windows') : null,
+    (screens || []).length ? act('Screens off', 'sleep', async (e) => {
+      if (isDemo()) return;
+      const b = e.currentTarget; busy(b, true);
+      try { await env.api('/api/monitors/sleep', {}); closeAfterScreensOff(); } catch (x) { toast('Screens not turned off', 'bad', { detail: x.message }); }
+      finally { busy(b, false); }
+    }, 'Puts every monitor to sleep; move the mouse to wake them') : null,
+    pcNow.recording ? act('Save replay', 'play', async (e) => {
+      const b = e.currentTarget, text = b.querySelector('span'); busy(b, true);
+      try { const r = await env.api('/api/replay/save', {}); if (r?.ok === false) throw new Error(r.why || 'not saved'); text.textContent = 'Saved'; setTimeout(() => { text.textContent = 'Save replay'; }, 2500); }
+      catch (x) { toast('Replay not saved', 'bad', { detail: x.message }); } finally { busy(b, false); }
+    }, `Saves the last part of ${pcNow.recording}`) : null,
+    act('Lighting', 'lighting', () => go('lighting'), 'Lighting page'),
+    act('Monitors', 'monitor', () => go('monitors'), 'Monitors page'));
 }
 
 export default {
@@ -492,15 +495,12 @@ export default {
   // handled in place (see patchBay): no page redraw for a device or activity change
   keepAlive(id) {
     if (id === 'activity') return patchFeed();
+    if (id === 'headset' && micButton() !== micShown) return false;   // the Mute mic button changes: redraw
     return devices[id] ? patchBay(devices[id]) : false;
   },
   render({ go, fresh, redraw }) {
     ctx = { go, redraw };
     loadBatteryEstimates(redraw);
-    if ((fresh || profiles === null) && !loading) {
-      loading = true;
-      loadProfiles().then((p) => { profiles = p; loading = false; redraw(); });
-    }
     if (fresh) showFeed = false;
     // only the devices this PC has (core/devices.js shownDevices); all three until one has been seen
     const list = shownDevices();
@@ -514,13 +514,13 @@ export default {
       supportedNow(redraw, fresh),
       setupCard(redraw),
       noDevicesYet() ? firstRun(go, redraw) : desk(list, go, redraw),
+      noDevicesYet() ? null : vitalsRow(go, redraw),
       h('div', { class: 'desk-strip' },
-        profileSwitch(go),
+        quickButtons(go, redraw),
         gameModeLine() ? h('span', { class: 'pill accent' }, gameModeLine()) : null,
         ...pcChips(go, redraw),
         h('span', { class: 'spacer' }),
-        batteries(redraw),
-        gpuChip(go)),
+        batteries(redraw)),
       latestLine(),
       showFeed ? Object.assign(card([h('h2', {}, 'Activity')], feed()), { className: 'panel ov-activity' }) : null);
   },
