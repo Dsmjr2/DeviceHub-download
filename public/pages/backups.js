@@ -139,11 +139,11 @@ async function yesDevice() {
   const { key, f, id, plan, when } = ui.confirm;
   const d = devices[id];
   ui.confirm = null; ui.busy = key;
-  note(key, `Putting your ${d.adapter.title} back…`);
+  note(key, `Restoring your ${d.adapter.title}…`);
   rerender();
   try {
     const { done, failed } = await writeBatch(id, plan.map((p) => ({ key: p.key, value: p.to, label: p.label, display: p.show })), `before restoring ${f.name}`);
-    note(key, failed ? `Problems: ${done} put back, ${failed} not (see Activity).` : `${isDemo() ? 'Demo: ' : 'Done. '}Your ${d.adapter.title} is back to how it was ${when} (${plural(done, 'setting')})${isDemo() ? ', pretend only' : ''}.`, failed ? 'bad' : 'good');
+    note(key, failed ? `Problems: ${done} restored, ${failed} not (see Activity).` : `${isDemo() ? 'Demo: ' : 'Done. '}Your ${d.adapter.title} was restored to its settings from ${when} (${plural(done, 'setting')})${isDemo() ? ', nothing was written' : ''}.`, failed ? 'bad' : 'good');
   } catch (e) { note(key, `Not finished: ${e.message}.`, 'bad'); }
   ui.busy = null;
   load();
@@ -266,10 +266,10 @@ const LIST_MAX = 6;
 
 function deviceAsk(c) {
   const d = devices[c.id];
-  return askBox(`Put your ${d.adapter.title} back to how it was ${c.when}? Later changes are replaced.`,
+  return askBox(`Restore your ${d.adapter.title} to its settings from ${c.when}? Later changes are replaced.`,
     [h('div', { class: 'bk-sub' }, `${plural(c.plan.length, 'setting')} will change:`), changeList(c.plan.slice(0, LIST_MAX), c.plan.length - LIST_MAX),
-      h('div', { class: 'bk-sub' }, 'How it is now is saved first.')],
-    'Yes, go back', yesDevice);
+      h('div', { class: 'bk-sub' }, 'Current settings are backed up first.')],
+    'Restore', yesDevice);
 }
 
 function setupAsk(c) {
@@ -290,7 +290,7 @@ function setupAsk(c) {
       h('span', { class: 'bk-group-name' }, g.name), h('span', { class: 'bk-group-n' }, plural(g.count, 'change')),
       toggle({ value: !c.skip.has(g.g), label: g.name, onCommit: (v) => { if (v) c.skip.delete(g.g); else c.skip.add(g.g); rerender(); } })))) : null;
   const box = askBox(`Load the setup saved ${c.when}?`,
-    [h('div', { class: 'bk-sub' }, `It holds: ${has.join(', ') || 'nothing DeviceHub knows'}.`),
+    [h('div', { class: 'bk-sub' }, `Includes: ${has.join(', ') || 'nothing DeviceHub knows'}.`),
       picker,
       count ? h('div', { class: 'bk-sub' }, `${plural(count, 'setting')} will change:`) : h('div', { class: 'bk-sub' }, 'Nothing picked.'),
       count ? changeList(rows.slice(0, LIST_MAX), rows.length - LIST_MAX) : null,
@@ -299,7 +299,7 @@ function setupAsk(c) {
       // (9 Nov 2026, security audit run-2) an added device is a driver: program code that runs on this PC once loaded
       x.myDevices?.length ? h('div', { class: 'bk-sub' }, `Its ${plural(x.myDevices.length, 'added device')} (${x.myDevices.map((d) => d.name).filter(Boolean).slice(0, 4).join(', ')}) ${x.myDevices.length === 1 ? 'is a driver' : 'are drivers'}: code that runs on this PC. Load it only if you made this file yourself.`) : null,
       h('div', { class: 'bk-sub' }, 'Added devices and pictures are kept.')],
-    'Yes, load it', yesSetup);
+    'Load', yesSetup);
   if (!count) box.querySelector('.actions button')?.setAttribute('disabled', '');
   return box;
 }
@@ -336,7 +336,7 @@ function backupRow(f, id, canRestore) {
     h('div', { class: 'bk-row' },
       h('button', { class: `bk-what bk-open${viewing ? ' open' : ''}`, 'aria-expanded': String(viewing), 'aria-label': `What is in the copy from ${friendlyWhen(f.at)}`, onclick: () => toggleView(f, id) },
         icon('arrow', 'ic bk-chev'), h('span', {}, h('b', {}, friendlyWhen(f.at)), w ? h('small', {}, w) : null)),
-      asking || !canRestore ? null : button('Go back', () => askDevice(f, id), { kind: 'ghost small', disabled: !!ui.busy })),
+      asking || !canRestore ? null : button('Restore', () => askDevice(f, id), { kind: 'ghost small', disabled: !!ui.busy })),
     viewing ? viewBox() : null,
     asking ? deviceAsk(ui.confirm) : null,
     noteLine(key));
@@ -365,7 +365,7 @@ function weeklyRow(f) {
   return h('div', { class: 'bk-item' },
     h('div', { class: 'bk-row' },
       h('div', { class: 'bk-what' }, h('b', {}, weeklyWhen(f.at))),
-      asking ? null : button('Go back', () => askWeekly(f), { kind: 'ghost small', disabled: !!ui.busy })),
+      asking ? null : button('Restore', () => askWeekly(f), { kind: 'ghost small', disabled: !!ui.busy })),
     asking ? setupAsk(ui.confirm) : null,
     noteLine(key));
 }
@@ -380,7 +380,7 @@ function setupCard() {
     ui.confirm?.key === 'file' ? setupAsk(ui.confirm) : null,
     wallpaperSize?.wallpaperCount && ui.confirm?.key !== 'file' ? h('label', { class: 'bk-sub bk-with' },
       h('input', { type: 'checkbox', checked: ui.withWallpapers, onchange: (e) => { ui.withWallpapers = e.target.checked; } }),
-      ` Put my ${plural(wallpaperSize.wallpaperCount, 'wallpaper')} in the copy too (${mb(wallpaperSize.wallpaperBytes)})`) : null,
+      ` Include my ${plural(wallpaperSize.wallpaperCount, 'wallpaper')} (${mb(wallpaperSize.wallpaperBytes)})`) : null,
     noteLine('setup'), noteLine('file'),
     h('div', { class: 'bk-label' }, 'Weekly copies · last 6 kept'),
     weeklyFiles === null ? h('div', { class: 'faint' }, 'Reading…')

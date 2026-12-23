@@ -94,7 +94,7 @@ check(L.learnRows({ installed: false }, [by(rows, 'mouse')]).length === 0, 'USBP
 check(L.helpRows === undefined, 'the problem reports switch and Get help are not on Setup (Settings has them)');
 
 check(L.countNeeds(rows) === 5, `needs counted (${L.countNeeds(rows)})`);
-check(L.summaryLine(3) === '3 things need you' && L.summaryLine(1) === '1 thing needs you' && L.summaryLine(0) === 'All set', 'summary line');
+check(L.summaryLine(3) === '3 items need attention' && L.summaryLine(1) === '1 item needs attention' && L.summaryLine(0) === 'Setup complete', 'summary line');
 
 // what the page shows: only needs in the main list, in the order to do them; devices as tiles; the rest folded
 const all = [...rows, ...L.soundRows({ installed: true }, { engine: 'eqapo', headsetModel: 'HS80', notOn: [{ name: 'HS80 Wireless' }] }), ...L.lightRows({ running: true, controllers: [] }, null, { verdict: { kind: 'none' } }), ...L.batteryRows([])];
@@ -117,7 +117,7 @@ check(!plan.devices.some((r) => r.key === 'unknown' || r.key === '1b1c:1b8b'), '
 {
   const shawn = [...L.deviceRows({ works: D.DEMO_SUMMARY.works.filter((i) => ['mouse', 'headset', 'keyboard', 'monitors', 'cameras'].includes(i.what)) }, {}), ...L.soundRows({ installed: true }, { engine: 'eqapo', headsetModel: 'HS80', notOn: [] }), ...L.lightRows({ running: false, bundle: { canStart: true } }, null), ...L.batteryRows([])];
   const p = L.planSetup(shawn);
-  check(p.needs.length === 0 && L.summaryLine(p.needs.length) === 'All set' && L.doAllSteps(shawn).length === 0, 'nothing needs you: All set, no button');
+  check(p.needs.length === 0 && L.summaryLine(p.needs.length) === 'Setup complete' && L.doAllSteps(shawn).length === 0, 'nothing needs you: All set, no button');
   check(p.done.length === 7 && p.extras.length === 1, `nothing needs you: the rest folds (${p.done.length} done, ${p.extras.length} optional)`);
 }
 
@@ -189,7 +189,7 @@ check(!plan.devices.some((r) => r.key === 'unknown' || r.key === '1b1c:1b8b'), '
   const p = L.planSetup(shawnRows);
   check(p.needs.length === 0 && p.devices.length === 5 && p.devices.every((r) => L.canDo(r, null).length > 0 && L.canDo(r, null).length <= 50), "Shawn's PC: 5 tiles, each with a short line");
   const page = fs.readFileSync(path.join(ROOT, 'public/pages/setup.js'), 'utf8');
-  check(page.includes("\"You're all set\"") && page.includes("'Open a device to change it.'"), "the done view's title and its one line");
+  check(page.includes("'Setup complete'") && page.includes("'Open a device to change it.'"), "the done view's title and its one line");
   // the demo after Set it all up (Yes): nothing needs you, so the done view shows
   const after = L.deviceRows(D.DEMO_SUMMARY, { live: { ...D.DEMO_LIVE, 'demo-razer': { ...D.DEMO_LIVE['demo-razer'], turnOn: false }, 'demo-aerox': { ...D.DEMO_LIVE['demo-aerox'], status: 'connected' } }, isVia });
   check(L.planSetup(after).needs.length === 0, 'demo: after Yes, close them and Set it all up, nothing needs you');

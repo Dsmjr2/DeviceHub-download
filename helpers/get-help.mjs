@@ -338,7 +338,7 @@ async function gatherFacts(id, deps = {}) {
   if (!id) {
     f.title = `Help: DeviceHub ${devicehubVersion(root)}`;
     f.devices = devs.filter(shownInReport).map((x) => ({ id: x.id, title: x.adapter?.title || x.id, status: x.status, error: x.error || null }));
-    if (!state) f.findings = [{ problem: "DeviceHub's background part did not answer", why: 'Its device list could not be read.', fix: 'Quit DeviceHub from its tray icon and start it again.' }];
+    if (!state) f.findings = [{ problem: "DeviceHub's background process did not respond", why: 'Its device list could not be read.', fix: 'Quit DeviceHub from its tray icon and start it again.' }];
     f.log = dropBluetooth(relevantLog(deps.log ? await deps.log() : logTail(root), null), await bluetoothNames(deps));
     return f;
   }
@@ -353,7 +353,7 @@ async function gatherFacts(id, deps = {}) {
     return f;
   }
   const snap = devs.find((x) => x.id === id);
-  if (!snap) throw Object.assign(new Error(state ? `no device called "${id}"` : "DeviceHub's background part did not answer"), { code: state ? 404 : 503 });
+  if (!snap) throw Object.assign(new Error(state ? `no device called "${id}"` : "DeviceHub's background process did not respond"), { code: state ? 404 : 503 });
   const a = snap.adapter || {};
   let specs = deps.specs || await liveSpecs();
   if (a.plugin && !specs.some((x) => x.id === id)) { const hid = await pluginHid(root, a.plugin); if (hid) specs = [...specs, { id, ...hid }]; }

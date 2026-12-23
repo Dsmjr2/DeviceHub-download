@@ -117,7 +117,7 @@ function testStep(o) {
 function introStep(o) {
   const list = lights(o);
   return h('div', {},
-    h('p', { class: 'faint', style: { fontSize: '12.5px', margin: '4px 0' } }, 'Each part lights its own color. Yours come back after.'),
+    h('p', { class: 'faint', style: { fontSize: '12.5px', margin: '4px 0' } }, 'Each part shows its own color. Your colors are restored after.'),
     s.error ? line(s.error, 'bad') : null,
     h('div', { class: 'actions', style: { margin: '6px 0 0', flexWrap: 'wrap' } },
       ...(list.length === 1 ? [button('Start', () => start(o, list[0]), { kind: 'primary small' })]

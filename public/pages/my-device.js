@@ -385,7 +385,7 @@ export function devicePage(id) {
           h('h2', {}, d.status === 'error' ? `Couldn't reach the ${a.kind.toLowerCase()}` : `Waiting for the ${a.kind.toLowerCase()}`),
           h('p', {}, d.error || `Plug in the ${a.title}.`),
           newerLine(d),
-          h('div', { class: 'actions' }, button('Look again', () => connect(id, false), { kind: 'primary', ic: 'plug' }))));
+          h('div', { class: 'actions' }, button('Try again', () => connect(id, false), { kind: 'primary', ic: 'plug' }))));
       }
       const shown = (a.settings || []).filter((s) => d.values?.[s.key] !== undefined);
       const staged = stageKeys(shown);

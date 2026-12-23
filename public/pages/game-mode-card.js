@@ -52,7 +52,7 @@ async function useNow(g) {
   if (n.quiet === true) s.quiet = true;
   g.setup = s;
   st.screens = n.screens || st.screens;
-  await save({ [g.id]: Object.keys(s).length ? 'Filled from now' : 'Nothing to fill from now' });
+  await save({ [g.id]: Object.keys(s).length ? 'Current settings added' : 'No current settings to add' });
 }
 
 async function openPicker() {
@@ -98,11 +98,11 @@ function gameBlock(g) {
   const s = g.setup;
   const hdrVal = s.hdr ? hdrOptions(g).find((o) => { const v = JSON.parse(o.value); return (v.id === s.hdr.id || v.screen === s.hdr.screen) && v.on === s.hdr.on; })?.value : KEEP;
   const eqOpts = (st.eq || []).map((p) => ({ value: p.id, label: p.name }));
-  if (s.eq && !eqOpts.some((o) => o.value === s.eq)) eqOpts.push({ value: s.eq, label: 'A preset that is gone' });
+  if (s.eq && !eqOpts.some((o) => o.value === s.eq)) eqOpts.push({ value: s.eq, label: 'Deleted preset' });
   const running = st.status?.active?.id === g.id;
   return h('div', { class: 'gm-game', style: { borderTop: '1px solid var(--line)', paddingTop: '12px', marginTop: '12px' } },
     h('div', { class: 'facts', style: { alignItems: 'center' } },
-      h('b', {}, g.name), running ? h('span', { class: 'pill accent' }, 'On now') : null,
+      h('b', {}, g.name), running ? h('span', { class: 'pill accent' }, 'Active') : null,
       h('span', { class: 'faint', style: { fontSize: '12px' } }, g.exes.slice(0, 2).join(', ') + (g.exes.length > 2 ? ` +${g.exes.length - 2}` : '')),
       h('span', { class: 'spacer' }),
       button('Remove', () => removeGame(g), { kind: 'ghost small' })),
@@ -112,7 +112,7 @@ function gameBlock(g) {
     eqOpts.length || s.eq ? pick('EQ', s.eq, eqOpts, (v) => setSwitch(g, 'eq', v || KEEP)) : null,
     hdrOptions(g).length ? pick('HDR', hdrVal, hdrOptions(g), (v) => setSwitch(g, 'hdr', v ? JSON.parse(v) : KEEP)) : null,
     pick('Notifications', s.quiet ? 'pause' : KEEP, [{ value: 'pause', label: 'Paused' }], (v) => setSwitch(g, 'quiet', v === 'pause' ? true : KEEP)),
-    h('div', { class: 'actions' }, button("Use now's settings", () => useNow(g), { kind: 'small' }), st.note[g.id] ? h('span', { class: 'faint' }, st.note[g.id]) : null));
+    h('div', { class: 'actions' }, button('Use current settings', () => useNow(g), { kind: 'small' }), st.note[g.id] ? h('span', { class: 'faint' }, st.note[g.id]) : null));
 }
 
 function picker() {
@@ -137,7 +137,7 @@ function picker() {
 export function gameModeLine() {
   const g = remoteAuto?.game || st.status;
   // putting back first (31 Oct 2026): the game stays "active" while its put-back waits, so it read "on" after it quit
-  if (g?.restoring) return 'Putting settings back';
+  if (g?.restoring) return 'Restoring settings';
   if (g?.active?.name) return `${g.active.name} mode on`;
   return null;
 }

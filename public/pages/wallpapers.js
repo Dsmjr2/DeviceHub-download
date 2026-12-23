@@ -212,7 +212,7 @@ async function useAsBackground(name) {
   await post('/api/wallpapers/use-as-background', { name });
   await loadPicture();
   rerender();
-  return 'Now behind DeviceHub.';
+  return 'Set as the DeviceHub background.';
 }
 async function reveal(name) {
   if (isDemo()) return DEMO_SAID;

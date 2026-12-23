@@ -66,7 +66,7 @@ export function buildRecord(snap, { root = options.root } = {}) {
   const t = summary(passed, snap.values, readTried(folder));
   const name = (k) => clip(passed.find((s) => s.key === k)?.label || k, 60);
   if (t.no.length) return no(`${t.no.map(name).join(', ')} did not change for you, so it cannot be reported as working. Use Get help instead.`);
-  if (t.untried.length) return no(`Press Test it with me first (${t.untried.length} setting${t.untried.length === 1 ? '' : 's'} not tried yet).`);
+  if (t.untried.length) return no(`Run the guided test first (${t.untried.length} setting${t.untried.length === 1 ? '' : 's'} not tried yet).`);
   // nothing testable (zone colours, remaps, readings): nothing could be seen, so no "yes" is asked for (31 Oct 2026)
   if (!t.yes.length && t.unsure.length) return no('You did not see any of its settings change, so it cannot be reported as working yet.');
   const model = clip(snap.info?.Model, 80) || clip(a.title, 80) || mark.name;
@@ -108,7 +108,7 @@ export function makeIssue(record, labels = []) {
     `DeviceHub's library driver **${record.driver}** works on my device.`,
     '',
     `These settings passed DeviceHub's self-check (each one's own value written once and read back): ${labels.length ? labels.join(', ') : record.settings.join(', ')}. ${record.settings.length} of ${record.checked} checked.`,
-    ...(record.seen?.length ? ['', `With Test it with me, I saw these change on the device: ${record.seen.join(', ')}.`] : []),
+    ...(record.seen?.length ? ['', `In the guided test, I saw these change on the device: ${record.seen.join(', ')}.`] : []),
     '',
     '### Record',
     `${fn}json`, json, fn,
@@ -146,7 +146,7 @@ async function agentState(port) {
 export async function report(id, deps = {}) {
   const root = deps.root || options.root;
   const state = deps.state ? await deps.state() : await agentState(deps.port || PORT);
-  if (!state) return no("DeviceHub's background part did not answer. Try again in a moment.");
+  if (!state) return no("DeviceHub's background process did not respond. Try again in a moment.");
   const snap = (state.devices || []).find((d) => d.id === String(id || ''));
   if (!snap) return no('There is no such device.');
   const b = buildRecord(snap, { root });

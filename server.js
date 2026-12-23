@@ -130,6 +130,8 @@ try {
   if (lines.length > 2000) writeAtomic(ACTIVITY, lines.slice(-2000).join('\n') + '\n');
 } catch (e) { console.error('[activity] trim', e.message); }
 
+// the activity line when the window closes by itself; sleep: 'sleep' (the PC), 'screens', 'woke', else minimized
+const windowClosedText = (sleep) => `Window closed ${sleep === 'sleep' ? 'when the PC went to sleep' : sleep === 'screens' ? 'when the monitors went to sleep' : sleep === 'woke' ? 'after the PC woke' : 'after 5 minutes minimized'} (still in the tray)`;
 function serverLog(e) {
   if (agent) return agent.op('log', e).catch(() => {});
   fs.appendFileSync(ACTIVITY, JSON.stringify({ at: new Date(), ...e }) + '\n');
@@ -370,7 +372,7 @@ async function api(req, res, url) {
     if (held.length) return send(res, 200, { closing: false, why: held.join(', ') });
     try {
       const r = await require('./helpers/window-close').closeAsking({ clientPort: req.socket.remotePort, serverPort: PORT, root: ROOT, page: b?.page, appWindow: b?.appWindow === true });
-      if (r.closing) serverLog({ kind: 'info', text: b?.sleep === 'sleep' ? 'Window closed as the PC went to sleep (DeviceHub is still in the tray)' : b?.sleep === 'screens' ? 'Window closed after the screens were put to sleep (DeviceHub is still in the tray)' : b?.sleep === 'woke' ? 'Window closed after the PC woke, not in use (DeviceHub is still in the tray)' : 'Window closed after 5 minutes minimized (DeviceHub is still in the tray)' });
+      if (r.closing) serverLog({ kind: 'info', text: windowClosedText(b?.sleep) });
       return send(res, 200, r);
     } catch (e) { return send(res, 200, { closing: false, why: e.message }); }
   }
@@ -392,7 +394,7 @@ async function api(req, res, url) {
     });
     const closed = typeof text === 'string' && /^closed 1$/.test(text);
     const why = closed ? null : (text && typeof text === 'object' ? text.err : String(text || ''));
-    if (closed) serverLog({ kind: 'info', text: `Window closed (${b?.sleep === 'screens' ? 'after the screens were put to sleep' : b?.sleep === 'sleep' ? 'as the PC went to sleep' : b?.sleep === 'woke' ? 'after the PC woke, not in use' : 'after 5 minutes minimized'}; DeviceHub is still in the tray)` });
+    if (closed) serverLog({ kind: 'info', text: windowClosedText(b?.sleep) });
     send(res, 200, { closed, why });
     return;
   }
@@ -568,7 +570,7 @@ async function api(req, res, url) {
       if (url.pathname === '/api/game-settings/backup' && req.method === 'GET') return send(res, 200, G.latestBackup(BACKUPS));
       if (url.pathname === '/api/game-settings/put-back' && req.method === 'POST') {
         const r = await G.putBack(BACKUPS, { running: await running() });
-        serverLog({ text: `Game settings put back: ${r.games.join(', ')}`, kind: r.failed ? 'bad' : 'good' });
+        serverLog({ text: `Game settings restored: ${r.games.join(', ')}`, kind: r.failed ? 'bad' : 'good' });
         return send(res, 200, r);
       }
     } catch (e) { return send(res, 400, { error: e.message }); }
@@ -1143,7 +1145,7 @@ async function api(req, res, url) {
     catch (e) { serverLog({ kind: 'bad', text: `PC lights: ${e.message}` }); return send(res, 400, { error: e.message }); }
   }
   if (url.pathname === '/api/openrgb/restore' && req.method === 'POST') {
-    try { const r = await openrgb.restore(); serverLog({ kind: 'good', text: 'PC lights put back as they were' }); return send(res, 200, r); }
+    try { const r = await openrgb.restore(); serverLog({ kind: 'good', text: 'PC lights restored' }); return send(res, 200, r); }
     catch (e) { return send(res, 400, { error: e.message }); }
   }
   // Find my lights (helpers/find-lights.js): one color per zone, the person's names saved, the lights put back
@@ -1154,11 +1156,11 @@ async function api(req, res, url) {
   }
   if (url.pathname === '/api/openrgb/find-save' && req.method === 'POST') {
     const { target, names, hidden } = await readBody(req);
-    try { const r = await openrgb.findSave({ target, names, hidden }); serverLog({ kind: 'good', text: `PC lights: names saved for ${r.name}, lights put back` }); return send(res, 200, r); }
+    try { const r = await openrgb.findSave({ target, names, hidden }); serverLog({ kind: 'good', text: `PC lights: names saved for ${r.name}, lights restored` }); return send(res, 200, r); }
     catch (e) { serverLog({ kind: 'bad', text: `PC lights: ${e.message}` }); return send(res, 400, { error: e.message }); }
   }
   if (url.pathname === '/api/openrgb/find-cancel' && req.method === 'POST') {
-    try { const r = await openrgb.findCancel(); serverLog({ kind: 'good', text: 'PC lights: light test canceled, put back' }); return send(res, 200, r); }
+    try { const r = await openrgb.findCancel(); serverLog({ kind: 'good', text: 'PC lights: light test canceled, lights restored' }); return send(res, 200, r); }
     catch (e) { return send(res, 400, { error: e.message }); }
   }
   if (url.pathname === '/api/monitors/set' && req.method === 'POST') {

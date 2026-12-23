@@ -97,7 +97,7 @@ async function tick() {
         if (!changes.length) continue;
         saved[id] = { at: new Date().toISOString(), items: changes.map((c) => ({ key: c.key, was: c.was, to: c.to })) };
         save();
-        core.log(`${d.adapter.title}: battery ${pct}%, so ${changes.map((c) => `${c.label} ${c.show(c.was)} → ${c.show(c.to)}`).join(', ')} to save it (put back once it charges)`, 'info', id);
+        core.log(`${d.adapter.title}: battery ${pct}%, so ${changes.map((c) => `${c.label} ${c.show(c.was)} → ${c.show(c.to)}`).join(', ')} to save it (restored once it charges)`, 'info', id);
         for (const c of changes) await core.write(id, c.key, c.to, { label: `${c.label} (battery care)`, display: c.show(c.to), noUndo: true }).catch(() => {});
       } else if (mine && (charging || pct >= BACK || !on())) {
         const h = held(), wait = mine.items.filter((it) => h.has(`${id}:${it.key}`));
@@ -105,7 +105,7 @@ async function tick() {
         if (!back.length) { if (wait.length) saved[id] = { ...mine, items: wait }; else delete saved[id]; save(); continue; }
         core.log(`${d.adapter.title}: ${charging ? 'charging' : `battery ${pct}%`}, so ${back.map((it) => `${plan.find((p) => p.key === it.key).label} back to ${plan.find((p) => p.key === it.key).show(it.was)}`).join(', ')}`, 'good', id);
         const left = [];
-        for (const it of back) await core.write(id, it.key, it.was, { label: `${plan.find((p) => p.key === it.key).label} (battery care)`, display: plan.find((p) => p.key === it.key).show(it.was), noUndo: true }).catch(() => { if ((it.tries || 0) + 1 < 3) left.push({ ...it, tries: (it.tries || 0) + 1 }); else core.log(`${d.adapter.title}: ${plan.find((p) => p.key === it.key).label} could not be put back after 3 tries; set it on its page`, 'bad', id); });
+        for (const it of back) await core.write(id, it.key, it.was, { label: `${plan.find((p) => p.key === it.key).label} (battery care)`, display: plan.find((p) => p.key === it.key).show(it.was), noUndo: true }).catch(() => { if ((it.tries || 0) + 1 < 3) left.push({ ...it, tries: (it.tries || 0) + 1 }); else core.log(`${d.adapter.title}: ${plan.find((p) => p.key === it.key).label} could not be restored after 3 tries; set it on its page`, 'bad', id); });
         if (left.length || wait.length) saved[id] = { ...mine, items: [...left, ...wait] }; else delete saved[id];
         save();
       }
@@ -120,14 +120,14 @@ async function tick() {
         if (!changes.length) continue;
         saved[slot] = { at: new Date().toISOString(), items: changes.map((c) => ({ key: c.key, was: c.was, to: c.to })) };
         save();
-        core.log(`${d.adapter.title}: charging, so ${changes.map((c) => `${c.label} ${c.show(c.was)} → ${c.show(c.to)}`).join(', ')} (put back when it is unplugged)`, 'info', id);
+        core.log(`${d.adapter.title}: charging, so ${changes.map((c) => `${c.label} ${c.show(c.was)} → ${c.show(c.to)}`).join(', ')} (restored when unplugged)`, 'info', id);
         for (const c of changes) await core.write(id, c.key, c.to, { label: `${c.label} (charging)`, display: c.show(c.to), noUndo: true }).catch(() => {});
       } else if (mine && !charging) {
         const back = mine.items.filter((it) => JSON.stringify(d.values[it.key]) === JSON.stringify(it.to));  // not changed by hand meanwhile
         if (!back.length) { delete saved[slot]; save(); continue; }
         core.log(`${d.adapter.title}: unplugged, so ${back.map((it) => `${plan.find((p) => p.key === it.key).label} back to ${plan.find((p) => p.key === it.key).show(it.was)}`).join(', ')}`, 'info', id);
         const left = [];
-        for (const it of back) await core.write(id, it.key, it.was, { label: `${plan.find((p) => p.key === it.key).label} (charging)`, display: plan.find((p) => p.key === it.key).show(it.was), noUndo: true }).catch(() => { if ((it.tries || 0) + 1 < 3) left.push({ ...it, tries: (it.tries || 0) + 1 }); else core.log(`${d.adapter.title}: ${plan.find((p) => p.key === it.key).label} could not be put back after 3 tries; set it on its page`, 'bad', id); });
+        for (const it of back) await core.write(id, it.key, it.was, { label: `${plan.find((p) => p.key === it.key).label} (charging)`, display: plan.find((p) => p.key === it.key).show(it.was), noUndo: true }).catch(() => { if ((it.tries || 0) + 1 < 3) left.push({ ...it, tries: (it.tries || 0) + 1 }); else core.log(`${d.adapter.title}: ${plan.find((p) => p.key === it.key).label} could not be restored after 3 tries; set it on its page`, 'bad', id); });
         if (left.length) saved[slot] = { ...mine, items: left }; else delete saved[slot];
         save();
       }
@@ -196,10 +196,10 @@ async function rule(d, slot, r, down, back, why, says) {
     for (const it of items) {
       const c = await change(d, it.key, it.was, why);
       // left out (the maker's app open, not allowed now, no backup): kept, tried again later
-      if (c.left) { leftOut(`${a.title}: ${labelOf(a, it.key)} not put back yet: ${c.left}`); return; }
+      if (c.left) { leftOut(`${a.title}: ${labelOf(a, it.key)} not restored yet: ${c.left}`); return; }
       delete saved[slot]; save();
       if (c.ok) core.log(`${a.title}: ${says.back}, so ${c.s.label} back to ${showAdded(c.s, it.was)}`, says.backKind, id);
-      else core.log(`${a.title}: ${labelOf(a, it.key)} could not be put back (${c.failed}); set it on its page`, 'bad', id);
+      else core.log(`${a.title}: ${labelOf(a, it.key)} could not be restored (${c.failed}); set it on its page`, 'bad', id);
     }
   }
 }
@@ -212,12 +212,12 @@ async function addedTick() {
     // is at 30% again or the switch is off; left alone while the charging rule holds its setting
     if (care.lowBattery && pct != null && !saved[`${id}:charging`]) {
       await rule(d, id, care.lowBattery, on() && pct <= LOW && !charging, charging || pct >= BACK || !on(), 'battery care',
-        { down: `battery ${pct}%`, until: 'to save it (put back once it charges)', back: charging ? 'charging' : `battery ${pct}%`, backKind: 'good' });
+        { down: `battery ${pct}%`, until: 'to save it (restored once it charges)', back: charging ? 'charging' : `battery ${pct}%`, backKind: 'good' });
     }
     // while charging: down whatever the switch says (as the HS80's lights); back when it is unplugged
     if (care.charging) {
       await rule(d, `${id}:charging`, care.charging, charging, !charging, 'charging',
-        { down: 'charging', until: '(put back when it is unplugged)', back: 'unplugged', backKind: 'info' });
+        { down: 'charging', until: '(restored when unplugged)', back: 'unplugged', backKind: 'info' });
     }
   }
 }

@@ -64,7 +64,7 @@ async function agentState(port) {
 // a connected library driver's folder and settings, or throws
 async function deviceOf(id, { port = PORT, root = options.root, state } = {}) {
   const st = state ? await state() : await agentState(port);
-  if (!st) throw Object.assign(new Error("DeviceHub's background part did not answer. Try again in a moment."), { code: 503 });
+  if (!st) throw Object.assign(new Error("DeviceHub's background process did not respond. Try again in a moment."), { code: 503 });
   const snap = (st.devices || []).find((d) => d.id === String(id || ''));
   const a = snap?.adapter;
   if (!a?.plugin) throw Object.assign(new Error('This device has no driver from the device library.'), { code: 404 });

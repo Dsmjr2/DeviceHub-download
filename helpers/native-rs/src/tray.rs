@@ -685,12 +685,17 @@ fn show_context_menu(hwnd: isize) {
                     } else {
                         "Gaming mode off"
                     };
+                    let failed = if target {
+                        "Gaming mode not turned on"
+                    } else {
+                        "Gaming mode not turned off"
+                    };
                     if let Some(resp) = r {
                         if resp.get("on").and_then(|v| v.as_bool()) == Some(target) {
                             let msg = if target {
                                 "Best performance, no sleep, instant replay on."
                             } else {
-                                "Everything is back as it was."
+                                "Settings restored."
                             };
                             post_balloon(title.into(), msg.into(), false);
                         } else {
@@ -698,12 +703,12 @@ fn show_context_menu(hwnd: isize) {
                                 .get("why")
                                 .and_then(|v| v.as_str())
                                 .unwrap_or("Open DeviceHub to see why.");
-                            post_balloon(format!("{title}: not done"), why.into(), true);
+                            post_balloon(failed.into(), why.into(), true);
                         }
                     } else {
                         post_balloon(
-                            format!("{title}: not done"),
-                            "DeviceHub did not answer, or said no. Open DeviceHub to see why."
+                            failed.into(),
+                            "DeviceHub did not respond. Open DeviceHub to see why."
                                 .into(),
                             true,
                         );
@@ -725,12 +730,12 @@ fn show_context_menu(hwnd: isize) {
                                 .get("why")
                                 .and_then(|v| v.as_str())
                                 .unwrap_or("Open DeviceHub to see why.");
-                            post_balloon("Replay saved: not done".into(), why.into(), true);
+                            post_balloon("Replay not saved".into(), why.into(), true);
                         }
                     } else {
                         post_balloon(
-                            "Replay saved: not done".into(),
-                            "DeviceHub did not answer, or said no. Open DeviceHub to see why."
+                            "Replay not saved".into(),
+                            "DeviceHub did not respond. Open DeviceHub to see why."
                                 .into(),
                             true,
                         );

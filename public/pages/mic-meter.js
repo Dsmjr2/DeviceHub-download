@@ -16,10 +16,10 @@ const ui = { on: false, peak: -90, hold: -90, holdAt: 0, error: null, label: nul
 let stream = null, ctx = null, raf = 0, stopTimer = 0;
 
 const zone = (db) => (db >= -1 ? ['clipping', 'bad', 'Clipping. Lower Mic level or boost.']
-  : db >= -6 ? ['loud', 'warn', 'A little hot. Lower it if you shout.']
+  : db >= -6 ? ['loud', 'warn', 'Slightly loud. Lower Mic level if it clips.']
     : db >= -20 ? ['good', 'good', 'Good.']
-      : db >= -35 ? ['quiet', 'warn', 'A bit quiet. Raise Mic level.']
-        : ['silent', '', 'Talk normally.']);
+      : db >= -35 ? ['quiet', 'warn', 'Too quiet. Raise Mic level.']
+        : ['silent', '', 'Speak at your normal volume.']);
 
 let starting = false;
 addEventListener('hashchange', () => { if (ui.on && location.hash !== '#/headset') stop(() => {}); });

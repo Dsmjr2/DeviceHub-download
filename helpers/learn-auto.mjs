@@ -97,7 +97,7 @@ export async function start({ vid, pid, kind = null } = {}) {
   if (lw.current()?.listening) return { ok: false, error: 'A learning session is open. Press Stop learning, then try again.' };
   run = { phase: 'start', kind: ['mouse', 'keyboard'].includes(kind) ? kind : null, device: { vid: String(vid || '').toUpperCase(), pid: String(pid || '').toUpperCase(), name: null }, app: null, steps: [], items: [], ask: null, result: null, error: null, stop: false, done: false, skip: false };
   const r = run;
-  session(r).catch((e) => { if (run === r) { r.phase = 'failed'; r.error = { text: `Something went wrong: ${e.message}`, next: 'Press Learn it for me again, or use Get help.' }; } });
+  session(r).catch((e) => { if (run === r) { r.phase = 'failed'; r.error = { text: `Something went wrong: ${e.message}`, next: 'Press Learn this device again, or use Get help.' }; } });
   return { ok: true, ...view(r) };
 }
 
@@ -115,22 +115,22 @@ async function session(r) {
   // 1. the device
   r.phase = 'device';
   let devices;
-  try { devices = await lw.refreshDevices(); } catch (e) { return fail(r, e.message, 'Press Learn it for me again.'); }
+  try { devices = await lw.refreshDevices(); } catch (e) { return fail(r, e.message, 'Press Learn this device again.'); }
   const dev = devices.find((x) => x.vid === r.device.vid && x.pid === r.device.pid);
   if (!dev) return fail(r, `USB ${r.device.vid}:${r.device.pid} is not plugged in, or already works.`, 'Plug it into the PC, then try again.');
   r.device.name = dev.title || dev.name;
   if (dev.refused) return fail(r, dev.refused, 'Request support (on the device\'s row) sends Shawn its details instead.');
   // kind: the answer to "Is this a mouse or a keyboard?" for a device whose USB interfaces say both (asked on its row)
   const b = await lw.act('begin', { vid: dev.vid, pid: dev.pid, ...(r.kind ? { kind: r.kind } : {}) });
-  if (b.ok === false) return fail(r, b.error || [].concat(b.why || []).join(' '), 'Press Learn it for me again.');
+  if (b.ok === false) return fail(r, b.error || [].concat(b.why || []).join(' '), 'Press Learn this device again.');
   say(r, `Found the ${dev.title || dev.name}.`);
   if (stopped(r)) return quit(r);
 
   // 2. its maker's app and settings
   r.phase = 'plan';
   const plan = await lw.act('plan', {});
-  if (plan.ok === false) return fail(r, plan.error || 'Its settings could not be listed.', 'Press Learn it for me again.');
-  if (plan.ask) return fail(r, plan.ask.line, 'Go Back, answer it on the device row, then press Learn it for me again.');
+  if (plan.ok === false) return fail(r, plan.error || 'Its settings could not be listed.', 'Press Learn this device again.');
+  if (plan.ask) return fail(r, plan.ask.line, 'Go Back, answer it on the device row, then press Learn this device again.');
   let m = plan.maker || {};
   r.app = m.known ? { name: m.name, page: m.page || null, web: !!m.web } : null;
   const items = (plan.items || []).filter((i) => i.kind !== 'reading' && i.ticked).slice(0, LIMITS.items);
@@ -177,7 +177,7 @@ async function session(r) {
   r.phase = 'listen';
   r.ask = { kind: 'prompt', line: UAC_LINE, note: 'DeviceHub listens to USB while it learns. It only listens.' };
   const l = await lw.act('listen', {});
-  if (l.ok === false) return fail(r, l.error || 'DeviceHub could not start listening.', /declined/i.test(l.error || '') ? 'Press Learn it for me again and press Yes on the prompt.' : 'Press Test my learning setup (below) to see what is missing.');
+  if (l.ok === false) return fail(r, l.error || 'DeviceHub could not start listening.', /declined/i.test(l.error || '') ? 'Press Learn this device again and press Yes on the prompt.' : 'Press Test my learning setup (below) to see what is missing.');
   const until = d.now() + LIMITS.listenMs;
   let ls = null;
   while (d.now() < until && !r.stop) {

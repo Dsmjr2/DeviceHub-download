@@ -677,7 +677,7 @@ await route('POST', 'quit');
   resetApp(); app.failRestore = true;
   await route('POST', 'setting', { label: 'DPI', kind: 'number', values: [800, 3200] });
   const df = await route('POST', 'drive');
-  check(df.driven && df.restore && !df.restore.ok && df.restore.value === 1200 && /could not put DPI back\. It was 1200 before: set it to 1200 in Corsair iCUE/.test(df.restore.why), `a failed restore says so, with the original value (${JSON.stringify(df.restore)})`);
+  check(df.driven && df.restore && !df.restore.ok && df.restore.value === 1200 && /could not restore DPI\. It was 1200 before: set it to 1200 in Corsair iCUE/.test(df.restore.why), `a failed restore says so, with the original value (${JSON.stringify(df.restore)})`);
   // the app not open: the person is asked, nothing is driven
   resetApp(); running = '';
   await route('POST', 'begin', { vid: '1B1C', pid: '7F01' });

@@ -28,10 +28,10 @@ async function setAuto(auto, redraw) {
 }
 async function setOn(on, redraw) {
   if (busy) return;
-  busy = true; note = on ? 'Turning on…' : 'Putting everything back…'; redraw();
+  busy = true; note = on ? 'Turning on…' : 'Restoring settings…'; redraw();
   if (isDemo()) {
     st = on ? { ok: true, on: true, steps: [{ ok: true, text: 'Power mode: balanced → Best performance' }, { ok: true, text: 'Sleep after (plugged in) → Never' }, { ok: true, text: 'Wi-Fi scans paused' }, { ok: true, text: 'Instant replay on' }] }
-      : { ok: true, on: false, steps: [], last: [{ ok: true, text: 'Everything back as it was' }] };
+      : { ok: true, on: false, steps: [], last: [{ ok: true, text: 'Settings restored' }] };
     busy = false; note = 'Demo: Windows is not changed.'; redraw(); return;
   }
   try {
@@ -53,7 +53,7 @@ export function gamingCard(redraw) {
   if (!st) return card(head, h('p', { class: 'faint' }, 'Reading…'));
   if (!st.ok) return card(head, h('p', { class: 'faint' }, `Not read: ${st.why}`));
   return card(head,
-    row('Gaming mode', 'Best performance, no sleep, Wi-Fi scans paused and instant replay on. Off undoes it.',
+    row('Gaming mode', 'Best performance, no sleep, Wi-Fi scans paused and instant replay on. Turning it off restores your settings.',
       toggle({ value: st.on, label: 'Gaming mode', disabled: busy, onCommit: (v) => setOn(v, redraw) })),
     row('While a game runs', 'Turns on when a game starts, and off 20 s after it ends.',
       toggle({ value: !!st.auto, label: 'Gaming mode while a game runs', onCommit: (v) => setAuto(v, redraw) })),

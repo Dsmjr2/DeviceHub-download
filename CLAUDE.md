@@ -53,7 +53,7 @@ not covered (a new device, a download nobody named), or when a step fails and th
    **Turn on settings** (22 Oct 2026, docs/handoff/safety-round2.md): a library driver with no real-device record in
    `device.json` `tested` (simulations and test files do not count; every entry shipped today) and every driver the
    wizard made installs and reads by itself, but writes nothing, its self-check included, until the person presses Turn
-   on settings on its page or Setup's Set it all up; DeviceHub then writes each setting's current value back once. "Could
+   on settings on its page or Setup's Set up everything; DeviceHub then writes each setting's current value back once. "Could
    not check whether the maker's app is open" counts as waiting. The never list is checked in the HID send path for
    every library and my-devices driver (`helpers/never-guard.mjs`); DeviceHub's own Pulsar, P75 and HS80 paths are not.
    **Works on my device** (docs/handoff/works-reports.md): once a library driver's settings passed their check, its page
@@ -61,7 +61,7 @@ not covered (a new device, a download nobody named), or when a step fails and th
    personal) and opens a GitHub issue labeled `works` on the person's click. `node helpers/accept-works-reports.mjs
    [--apply]` (Shawn's copy) checks each report against the library's current driver and, with --apply, adds a
    `{ status: "tested", real: true, ... }` record to its device.json (never commits, pushes or closes anything). Only
-   that exact record, for that exact driver text, counts as real. Setup's **Set it all up** does Turn on settings for
+   that exact record, for that exact driver text, counts as real. Setup's **Set up everything** does Turn on settings for
    every waiting, connected device, one after another (with the installs and Get the layout).
    **Request support** (docs/handoff/support-request.md): on a friend's PC it sends Shawn a short request through the
    problem-report relay in one click (labeled `support`; once per device per day, never from the owner's PC); elsewhere
@@ -330,8 +330,8 @@ the person (a download or install, a learning session, or a check in the maker's
      `getInputReport(id, length)` on a channel with `hid.inputReports` (the helper's IGET, HidD_GetInputReport; Turtle
      Beach), and `hid.extra: [{ name, page, usage, ... }]` with `extraChannel(name)`, a listen-only second collection
      (Wooting key depth). Nothing can be sent on an extra channel.
-3. **The person can do this without Claude**: Learn a device, in the sidebar under App (also a Setup row's Learn it
-   for me, and the plug-in message's Learn it for me, which pick that device) listens while they change one setting at a time in the maker's app, and saves a read-only
+3. **The person can do this without Claude**: Learn a device, in the sidebar under App (also a Setup row's Learn this
+   device, and the plug-in message's Learn this device, which pick that device) listens while they change one setting at a time in the maker's app, and saves a read-only
    `my-devices\<name>\driver.json` (docs/handoff/learn-wizard.md). It also learns readings (battery, charging,
    ChatMix, a sensor), from a read and its reply or from a report the device sends by itself, and, after a save, the same
    device on its other USB id (cable and receiver), added to the same driver (docs/handoff/learn-readings.md). A
@@ -417,7 +417,7 @@ and a Setup row when lights-diagnose says "smbus"; `helpers/board-lights.mjs`, 2
 prompt copies the bundled OpenRGB 1.1 with its six PawnIO modules into C:\Program Files\DeviceHub board lights\OpenRGB\
 (every file hash-checked there) and makes the logon task "DeviceHub board lights" (highest rights, SDK server on
 127.0.0.1:6742). DeviceHub then uses it like a person's own OpenRGB and runs that task (no prompt) when lights are used
-and it is not answering; **Remove board lights** deletes the task and the copy. DeviceHub refuses colours and Put back through an OpenRGB built before 1.1 (it reads the build
+and it is not answering; **Remove board lights** deletes the task and the copy. DeviceHub refuses colours and Undo through an OpenRGB built before 1.1 (it reads the build
 stamp in OpenRGB.exe). Windows Dynamic Lighting devices are counted on Setup; control stays in Windows Settings
 (a background controller must be a packaged app), or, with Windows' Dynamic Lighting turned off for it, DeviceHub
 through `helpers/lamparray.mjs`. `node tests/openrgb-mock.mjs` tests the OpenRGB client against a

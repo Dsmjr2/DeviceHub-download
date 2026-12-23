@@ -260,7 +260,7 @@ async function remove(id) {
     answer().invalidate();
     const after = await deps.read();
     const still = (after && Array.isArray(after.items) ? after.items : []).some((x) => x && idOf(x) === idOf(it));
-    return { ok: !still, text: still ? `${name}: still there. Look again.` : `${name} removed from start-up.`, backup: files.join(', '), apps: fromRead(after), name };
+    return { ok: !still, text: still ? `${name}: still there. Check again.` : `${name} removed from start-up.`, backup: files.join(', '), apps: fromRead(after), name };
   } finally { busy = false; }
 }
 async function set(id, on) {
@@ -290,7 +290,7 @@ async function set(id, on) {
     const now = (after && Array.isArray(after.items) ? after.items : []).find((x) => x && idOf(x) === idOf(it));
     const ok = !!now && String(now.approved || '').toLowerCase() === hex && stateOf(now.approved).on === on;
     const apps = fromRead(after);
-    return { ok, text: ok ? `${name}: ${on ? 'on' : 'off'} at start-up.` : `${name}: written, but it did not read back. Look again.`, backup: file, apps, name, on };
+    return { ok, text: ok ? `${name}: ${on ? 'on' : 'off'} at start-up.` : `${name}: written, but it did not read back. Check again.`, backup: file, apps, name, on };
   } finally { busy = false; }
 }
 

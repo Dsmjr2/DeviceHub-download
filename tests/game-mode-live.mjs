@@ -91,7 +91,7 @@ try {
   api.s.eq.unsaved = false;
   await sw.eq.write('game');
   check(api.s.eq.activeId === 'game', 'eq preset switched and checked');
-  await rejects(() => sw.eq.write('gone'), /preset is gone/, 'a deleted preset is refused');
+  await rejects(() => sw.eq.write('gone'), /preset was deleted/, 'a deleted preset is refused');
   api.s.eqStuck = true;
   await rejects(() => sw.eq.write('flat'), /another preset/, 'Equalizer APO not taking it fails');
   api.s.eqStuck = false;
@@ -106,9 +106,9 @@ try {
   await sw.hdr.write({ id: 'S1', on: true });
   check(api.s.screens[0].hdr.on === true, 'HDR on, checked');
   api.s.hdrStuck = true;
-  await rejects(() => sw.hdr.write({ id: 'S1', on: false }), /did not take HDR off/, 'Windows not taking HDR fails');
+  await rejects(() => sw.hdr.write({ id: 'S1', on: false }), /did not turn HDR off/, 'Windows not taking HDR fails');
   api.s.hdrStuck = false;
-  await rejects(() => sw.hdr.write({ id: 'S9', screen: 9, on: true }), /not there/, 'a screen that is gone is refused');
+  await rejects(() => sw.hdr.write({ id: 'S9', screen: 9, on: true }), /not connected/, 'a screen that is gone is refused');
   api.s.pending = true;
   check(/waits for Keep/.test(await sw.hdr.wait()), 'a display change waiting for Keep: wait');
   api.s.pending = false;

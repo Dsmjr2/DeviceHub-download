@@ -82,7 +82,7 @@ export function realSwitches({ core, api, openrgb = require('./openrgb.js'), not
       same: async (id, now) => now === id,
       async write(id) {
         const r = await api('/api/eq');
-        if (!(r.presets || []).some((p) => p.id === id)) throw new Error('that EQ preset is gone');
+        if (!(r.presets || []).some((p) => p.id === id)) throw new Error('that EQ preset was deleted');
         await api('/api/eq/activate', { id });
         if ((await api('/api/eq')).activeId !== id) throw new Error('Equalizer APO shows another preset');
       },
@@ -93,10 +93,10 @@ export function realSwitches({ core, api, openrgb = require('./openrgb.js'), not
       same: async (v, now) => !!now && now.on === v.on,
       async write(v) {
         const s = screenOf(await display(), v);
-        if (!s) throw new Error('that screen is not there now');
+        if (!s) throw new Error('that screen is not connected');
         await api('/api/display/set', { screen: s.screen, kind: 'hdr', value: v.on });
         const after = screenOf(await display(), v);
-        if (!after?.hdr || after.hdr.on !== v.on) throw new Error(`Windows did not take HDR ${v.on ? 'on' : 'off'}`);
+        if (!after?.hdr || after.hdr.on !== v.on) throw new Error(`Windows did not turn HDR ${v.on ? 'on' : 'off'}`);
       },
     },
     quiet: {

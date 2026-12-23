@@ -85,7 +85,7 @@ ok(/29f6c1db-86da-48c5-9fdb-f2b67b1f44da/.test(ps) && [...new Set(ps.match(/Powe
   const r0 = await t.read();
   ok(r0.screenAc === 600 && r0.screenDc === 300 && r0.battery === false, 'reads the screen-off timeouts; a desktop says it has no battery');
   const r1 = await t.change('screenAc', 900);
-  ok(r1.screenAc === 900 && w.ac === 1200 && backups[0].screenAc === 600 && logs.some((l) => /Screen off after \(plugged in\): 10 min → 15 min/.test(l.text)), 'screen off after 15 min, backed up, the sleep timeout untouched');
+  ok(r1.screenAc === 900 && w.ac === 1200 && backups[0].screenAc === 600 && logs.some((l) => /Turn off screen after \(plugged in\): 10 min → 15 min/.test(l.text)), 'screen off after 15 min, backed up, the sleep timeout untouched');
   const r2 = await t.revert();
   ok(r2.screenAc === 600, 'Undo puts the screen back to 10 min');
   let e = null; try { await t.change('screen', 600); } catch (x) { e = x; } ok(e?.code === 400, 'an unknown one is refused');

@@ -28,7 +28,7 @@ export async function turnOnAll({ port = PORT, fetch: get = fetch, timeoutMs = 1
   const base = `http://127.0.0.1:${port}`;
   let state = null;
   try { const r = await get(`${base}/api/agent/state`, { signal: AbortSignal.timeout(10000) }); state = r.ok ? await r.json() : null; } catch {}
-  if (!state) return { ok: false, results: [], line: "DeviceHub's background part did not answer. Try again in a moment." };
+  if (!state) return { ok: false, results: [], line: "DeviceHub's background process did not respond. Try again in a moment." };
   const waiting = (state.devices || []).filter(waitingForTurnOn);
   const results = [];
   for (const d of waiting) {

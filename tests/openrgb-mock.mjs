@@ -128,7 +128,7 @@ check(typeof mb.key === 'string' && mb.key.startsWith('B450 AORUS PRO WIFI-CF|')
 const byKey = await orgb.setColor({ index: mb.index, key: mb.key }, '#00ff00');
 check(byKey.changed.join() === 'B450 AORUS PRO WIFI-CF' && devs[3].colors.every((c) => c === rgb(0, 0xff, 0)) && devs[0].colors.every((c) => c !== rgb(0, 0xff, 0)), `a stale number with its key colors the board, not the hub that took its number (${byKey.changed})`);
 let staleKey = null; try { await orgb.setColor({ index: 0, key: 'Gone light|USB|3' }, '#00ff00'); } catch (e) { staleKey = e.message; }
-check(staleKey && /Look again/.test(staleKey) && devs[0].colors.every((c) => c !== rgb(0, 0xff, 0)), `a key no longer there is refused, nothing written (${staleKey})`);
+check(staleKey && /Scan again/.test(staleKey) && devs[0].colors.every((c) => c !== rgb(0, 0xff, 0)), `a key no longer there is refused, nothing written (${staleKey})`);
 await orgb.restore();
 serverProto = 2;
 const old = await orgb.status(true);

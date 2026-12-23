@@ -306,15 +306,15 @@ function pcLights() {
         h('div', { class: 'pcl-name' }, h('b', {}, 'PC lights'),
           h('small', {}, b?.canStart ? 'Find lights looks for USB lights.' : 'Needs OpenRGB 1.1+ (openrgb.org) with its SDK server on.'),
           o.reason && o.reason !== 'not running' && !st.diag?.problems?.length ? h('small', { class: 'faint' }, o.reason) : null),
-        button(b?.canStart ? 'Find lights' : 'Look again', () => loadPc(true), { kind: 'small', ic: 'refresh' })));
+        button(b?.canStart ? 'Find lights' : 'Scan again', () => loadPc(true), { kind: 'small', ic: 'refresh' })));
   }
   return h('div', { class: 'pcl-part' },
     o.controllers.length ? h('div', { class: 'pcl' }, ...lightSections()) : h('p', { class: 'faint' }, 'No PC lights found.'),
     // Find my lights: one color per zone, the person names what lit (ui/find-lights.js); Undo and Look again beside it
     h('div', { class: 'ld-pc-actions' }, findLights(o, redraw),
     h('div', { class: 'actions' },
-      button('Undo', async () => { pcStopLive(); if (isDemo()) { st.orgb = DEMO_ORGB(); redraw(); return; } try { await env.api('/api/openrgb/restore', {}); } catch (e) { toast(undoFailed(e), 'bad', { detail: e.message }); } loadPc(true); }, { kind: 'small', ic: 'undo', title: 'Put the PC lights back as they were' }),
-      button('Look again', () => loadPc(true), { kind: 'ghost small', ic: 'refresh' }))),
+      button('Undo', async () => { pcStopLive(); if (isDemo()) { st.orgb = DEMO_ORGB(); redraw(); return; } try { await env.api('/api/openrgb/restore', {}); } catch (e) { toast(undoFailed(e), 'bad', { detail: e.message }); } loadPc(true); }, { kind: 'small', ic: 'undo', title: 'Restore the previous PC lights' }),
+      button('Scan again', () => loadPc(true), { kind: 'ghost small', ic: 'refresh' }))),
     // what it reaches, once at the bottom (3 Nov 2026, Shawn: no labels around titles)
     o.bundled ? h('p', { class: 'faint pcl-note' }, `PC lights: USB lights only${o.readOnly ? '; read-only' : ''}.`) : null);
 }

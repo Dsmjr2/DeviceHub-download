@@ -72,7 +72,7 @@ The next six (researched the same day, same layout):
 - **Batteries Windows already knows** (any Bluetooth device) and devices that declare the standard HID battery fields.
 - **Windows Dynamic Lighting (HID LampArray)** lights, from the device's own description.
 - **What the maker's app left on the PC** (model names, ids, setting names), read in place.
-- And for what is left, **Learn a device** (in DeviceHub's sidebar, and Learn it for me on a Setup row) walks the
+- And for what is left, **Learn a device** (in DeviceHub's sidebar, and Learn this device on a Setup row) walks the
   person through a learning session without Claude: DeviceHub listens while they change one setting at a time in the
   maker's app, then makes the driver. With Claude, Claude can change the settings in the maker's app itself
   (`helpers/app-ui.ps1`), so the person only says yes once.

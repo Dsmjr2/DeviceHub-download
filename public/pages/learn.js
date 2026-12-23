@@ -170,9 +170,9 @@ function fixFor(x, d, again) {
   if (x.action === 'check') return button(st.check === 'running' ? 'Testing…' : 'Test my learning setup', async () => { await checkSetup(); again(); }, { kind: 'ghost small', disabled: st.check === 'running' });
   if (x.action === 'install-usbpcap') return installerButton('usbpcap', { onDone: again, redraw: redrawPage, kind: 'ghost small' });
   if (x.action === 'open-app') return button('Open it', async () => { await fetch('/api/learn/open-app', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ vid: d.vid }) }).catch(() => {}); setTimeout(again, 4000); }, { kind: 'ghost small' });
-  if (x.action === 'app-open') return button('I have its app open', () => { st.appOpen[`${d.vid}:${d.pid}`] = true; again(); }, { kind: 'ghost small' });
+  if (x.action === 'app-open') return button('The app is open', () => { st.appOpen[`${d.vid}:${d.pid}`] = true; again(); }, { kind: 'ghost small' });
   if (x.action === 'pick') return button('Pick another device', () => { auto.s = null; st.step = 'pick'; st.devices = null; redrawPage(); }, { kind: 'ghost small' });
-  if (x.action === 'look') return button('Look again', () => { st.devices = null; loadDevices().then(again); }, { kind: 'ghost small' });
+  if (x.action === 'look') return button('Scan again', () => { st.devices = null; loadDevices().then(again); }, { kind: 'ghost small' });
   if (x.link) return h('a', { href: x.link, target: '_blank', rel: 'noopener' }, 'Official download');
   return null;
 }
@@ -274,12 +274,12 @@ function pickStep() {
   const working = list.filter((d) => works(d) && (d.ready || d.driver || brandOf(d) || d.library));
   const cannot = list.filter((d) => !learnable.includes(d) && !working.includes(d));
   const nameOf = (d) => devices[runningCopy(d)?.id]?.adapter?.title || (brandOf(d) && !d.ready && !d.driver ? `${d.title || d.name} (${brandOf(d)}: set it up in Setup)` : d.title || d.name);
-  const why = (d) => (genericDongle({ ...d, name: /^USB device /.test(d.name) ? null : d.name })?.line || (d.asIs || !d.vendor ? 'Nothing on it to set.' : String(d.refused || '').split(/(?<=\.)\s/)[0]));
-  const learnRow = (d) => row(d.title || d.name, [d === wanted ? 'the one you picked' : null, kindOf(d) ? `you said: a ${kindOf(d)}` : d.seems ? `looks like a ${d.seems}` : null, d.note || null].filter(Boolean).join(' · ') || null,
+  const why = (d) => (genericDongle({ ...d, name: /^USB device /.test(d.name) ? null : d.name })?.line || (d.asIs || !d.vendor ? 'No settings to learn.' : String(d.refused || '').split(/(?<=\.)\s/)[0]));
+  const learnRow = (d) => row(d.title || d.name, [d === wanted ? 'the one you picked' : null, kindOf(d) ? `set by you: ${kindOf(d)}` : d.seems ? `looks like a ${d.seems}` : null, d.note || null].filter(Boolean).join(' · ') || null,
     // its USB interfaces say both a keyboard and a mouse: asked once, before anything is learned
     d.askKind && !kindOf(d) ? h('span', { class: 'actions', style: { margin: 0 } }, h('span', { class: 'muted' }, d.askKind.line),
       ...d.askKind.options.map((o) => button(o.label, () => { st.kindFor[`${d.vid}:${d.pid}`] = o.value; redrawPage(); }, { kind: 'ghost small' })))
-      : button(st.busy ? 'Starting…' : 'Learn it', () => startAuto(d), { kind: primary(d) || d === only ? 'primary small' : 'ghost small', ic: 'plug', disabled: st.busy }));
+      : button(st.busy ? 'Starting…' : 'Learn this device', () => startAuto(d), { kind: primary(d) || d === only ? 'primary small' : 'ghost small', ic: 'plug', disabled: st.busy }));
   const openPage = (d) => { location.hash = runningCopy(d)?.page || d.ready?.page || '#/setup'; };
   // nothing to learn (16 Dec 2026 redesign, Glance): one state row under the three steps, Look again its main button
   const nothing = !learnable.length && !(st.error || st.why?.length);
@@ -287,16 +287,16 @@ function pickStep() {
     nothing ? h('div', { class: 'panel learn-state' },
       h('span', { class: 'learn-state-dot', 'aria-hidden': 'true' }),
       h('div', { class: 'grow' }, h('h2', {}, 'Nothing new plugged in'),
-        h('small', {}, st.want && !wanted ? 'That device is not plugged in, or has nothing to learn.' : working.length ? 'Every device here already works. Plug in a new one, then look again.' : 'Nothing here needs learning. Plug in a new device, then look again.')),
-      button('Look again', loadDevices, { kind: 'primary small', ic: 'refresh' }))
+        h('small', {}, st.want && !wanted ? 'That device is not plugged in, or has nothing to learn.' : working.length ? 'Every device here already works. Plug in a new one, then scan again.' : 'Nothing here needs learning. Plug in a new device, then scan again.')),
+      button('Scan again', loadDevices, { kind: 'primary small', ic: 'refresh' }))
     : card([h('h2', {}, learnable.length ? 'Pick the device to learn' : 'Nothing to learn')],
-      learnable.length ? null : p(working.length ? 'Everything here already works. Plug in a new device, then press Look again.' : 'Nothing here needs learning. Plug in a new device, then press Look again.'),
+      learnable.length ? null : p(working.length ? 'Everything here already works. Plug in a new device, then press Scan again.' : 'Nothing here needs learning. Plug in a new device, then press Scan again.'),
       st.want && !wanted ? faint('That device is not plugged in, or has nothing to learn.') : null,
       ...learnable.map(learnRow),
       problems(),
       // how it works, once at the bottom (3 Nov 2026, Shawn: no subtitles under titles)
       learnable.length ? faint('Open its maker\'s app first if you have it. DeviceHub only listens.') : null,
-      h('div', { class: 'actions', style: { marginTop: '12px' } }, button('Look again', loadDevices, { kind: 'ghost small', ic: 'refresh' }))),
+      h('div', { class: 'actions', style: { marginTop: '12px' } }, button('Scan again', loadDevices, { kind: 'ghost small', ic: 'refresh' }))),
     working.length ? card([h('h2', {}, 'Already working')],
       h('p', { class: 'learn-works', style: { margin: '0 0 10px' } }, ['These already work. Open their page: ', ...working.flatMap((d, i) => [i ? ', ' : '', h('a', { href: runningCopy(d)?.page || d.ready?.page || '#/setup', onclick: (e) => { e.preventDefault(); openPage(d); } }, nameOf(d))]), '.']),
       h('details', { class: 'learn-other' }, h('summary', {}, 'A setting is missing on one of these?'),
@@ -427,10 +427,10 @@ async function loadPlan(again) {
 // one line about the maker's app
 function makerLine(m) {
   // 23 Oct 2026 (Dsmjr2/DeviceHub-support#11): said up front, so nobody records into nothing
-  if (!m?.known) return p('Unknown app. Open it, then press I have its app open.');
+  if (!m?.known) return p('Unknown app. Open it, then press "The app is open".');
   if (m.web) return p(['Its app is a web page: ', link(m.page), '.']);
   if (!m.installed) return p([m.name, ' is not installed. Get it: ', link(m.page), '.']);
-  if (!m.running) return p(`${m.name} is not open. Open it, then press Look again.`);
+  if (!m.running) return p(`${m.name} is not open. Open it, then press Check again.`);
   return p(`${m.name} is open.`);
 }
 
@@ -478,10 +478,10 @@ function planStep() {
       problems(),
       h('div', { class: 'actions', style: { marginTop: '12px' } },
         // nothing to listen to (no app DeviceHub knows and none said to be open, or the maker's app not installed): no recording
-        !m.known && !st.appOpen[`${d?.vid}:${d?.pid}`] ? button('I have its app open', () => { st.appOpen[`${d?.vid}:${d?.pid}`] = true; redrawPage(); }, { kind: 'ghost small' }) : null,
+        !m.known && !st.appOpen[`${d?.vid}:${d?.pid}`] ? button('The app is open', () => { st.appOpen[`${d?.vid}:${d?.pid}`] = true; redrawPage(); }, { kind: 'ghost small' }) : null,
         button(st.busy ? 'Starting…' : ticked.length > 1 ? `Learn these (${ticked.length})` : 'Learn these', startQueue, { kind: 'primary', ic: 'plug', disabled: st.busy || !ticked.length || st.usbpcap === false || noApp(m, d) || !pfOk(d, ticked.map((i) => i.label)) }),
-        m.known && !m.web && !m.installed ? button('Look again', () => { st.plan = null; loadPlan(true); }, { kind: 'ghost small', ic: 'refresh' }) : null,
-        m.known && !m.web && m.installed && !m.running ? button('Look again', () => { st.plan = null; loadPlan(true); }, { kind: 'ghost small', ic: 'refresh' }) : null,
+        m.known && !m.web && !m.installed ? button('Check again', () => { st.plan = null; loadPlan(true); }, { kind: 'ghost small', ic: 'refresh' }) : null,
+        m.known && !m.web && m.installed && !m.running ? button('Check again', () => { st.plan = null; loadPlan(true); }, { kind: 'ghost small', ic: 'refresh' }) : null,
         button('Pick another device', () => { st.step = 'pick'; redrawPage(); }, { kind: 'ghost small' })),
       null),
     st.usbpcap === false || noApp(m, d) ? null : h('details', { class: 'learn-other', open: st.otherOpen || null, ontoggle: (e) => { st.otherOpen = e.target.open; } },
@@ -639,11 +639,11 @@ function changeStep() {
 }
 
 // ---------- Learn it for me: one screen while it runs, then the end
-const AUTO_DOING = { start: 'Starting', device: 'Looking at the device', plan: 'Reading its settings', app: 'Opening the maker\'s app', listen: 'Waiting for your Yes', learn: 'Learning', save: 'Saving its driver' };
+const AUTO_DOING = { start: 'Starting', device: 'Looking at the device', plan: 'Reading its settings', app: 'Opening the maker\'s app', listen: 'Waiting for your approval', learn: 'Learning', save: 'Saving its driver' };
 function autoItem(x, app) {
   const mark = { learned: '✓', skipped: '–', driving: '', asking: '', waiting: '' }[x.status] ?? '';
   const say = x.status === 'learned' ? 'learned' : x.status === 'skipped' ? (x.why === 'skipped' ? 'skipped' : `not learned: ${x.why}`)
-    : x.status === 'driving' ? `DeviceHub is changing it in ${app}` : x.status === 'asking' ? 'your turn' : 'next';
+    : x.status === 'driving' ? `DeviceHub is changing it in ${app}` : x.status === 'asking' ? 'action needed' : 'next';
   return h('div', { class: `auto-item ${x.status}` }, h('span', { class: 'auto-mark' }, mark || h('span', { class: x.status === 'waiting' ? 'auto-dot' : 'auto-spin' })), h('b', {}, x.label), h('span', { class: 'faint' }, say));
 }
 function autoStep() {
@@ -671,7 +671,7 @@ function autoStep() {
       checkResult(),
       h('div', { class: 'actions', style: { marginTop: '12px' } },
         d ? button(st.busy ? 'Starting…' : 'Try again', () => startAuto(d), { kind: unknownApp ? 'ghost small' : 'primary', ic: 'refresh', disabled: st.busy }) : null,
-        d ? button('Choose the settings myself', choose, { kind: unknownApp ? 'primary' : 'ghost small' }) : null,
+        d ? button('Choose settings manually', choose, { kind: unknownApp ? 'primary' : 'ghost small' }) : null,
         isDemo() || !listening || bad.some((x) => x.action === 'check') ? null : button(st.check === 'running' ? 'Testing…' : 'Test my learning setup', () => checkSetup(), { kind: 'ghost small', disabled: st.check === 'running' }),
         button('Back', () => { auto.s = null; st.step = 'pick'; st.devices = null; redrawPage(); }, { kind: 'ghost small' })));
   }
@@ -795,7 +795,7 @@ function startingStep() {
   return card([h('h2', {}, 'Starting to listen')],
     h('div', { class: 'uac-wait', role: 'status' }, UAC_LINE),
     faint('Asked once per session.'),
-    h('div', { class: 'loadbar-wrap' }, h('div', { class: 'loadbar sweep', role: 'progressbar', 'aria-label': 'Waiting for the listener' }, h('span')), h('span', { class: 'loadbar-text' }, 'Waiting for the Yes')),
+    h('div', { class: 'loadbar-wrap' }, h('div', { class: 'loadbar sweep', role: 'progressbar', 'aria-label': 'Waiting for the listener' }, h('span')), h('span', { class: 'loadbar-text' }, 'Waiting for your approval')),
     h('div', { class: 'actions', style: { marginTop: '12px' } }, button('Stop', () => { st.step = 'ready'; run('quit', {}); }, { kind: 'ghost small' })));
 }
 
@@ -932,7 +932,7 @@ function driverStep() {
     const d = s.device || {};
     return card([h('h2', {}, `${sec.of} on USB ${d.vid}:${d.pid}`)],
       p(`${sec.done} of ${sec.total} learned on this id.`),
-      learned.map((l, i) => row(l.label, what(l), i === learned.length - 1 ? button('Learn it again', () => run('remove', {}), { kind: 'ghost small' }) : null)),
+      learned.map((l, i) => row(l.label, what(l), i === learned.length - 1 ? button('Learn again', () => run('remove', {}), { kind: 'ghost small' }) : null)),
       sec.next ? p(`Next: ${sec.next.label}.`) : p('Next: add this id.'),
       problems(),
       h('div', { class: 'actions', style: { marginTop: '12px' } },
@@ -961,7 +961,7 @@ function savedStep() {
   const fresh = () => Object.assign(st, { step: 'pick', devices: null, server: null, error: null, why: null, heard: null, form: newForm(), other: null, plan: null, queue: null, log: [], putBack: [] });
   const again = () => { st.other = { vid: d.vid, name: d.name, pids: [...(st.other?.pids || []), d.pid] }; Object.assign(st, { step: 'other', devices: null, error: null, why: null, heard: null, form: newForm() }); redrawPage(); };
   const otherWay = sv.canSecond ? [h('h3', { style: { margin: '14px 0 6px' } }, 'Cable or receiver too?'),
-    p('Learn it there too if its USB id differs.', 'faint')] : [];
+    p('Learn that connection too if its USB id differs.', 'faint')] : [];
   if (sv.second) {
     return card([h('h2', {}, `Added USB ${d.vid}:${d.pid}`)],
       p(sv.note || ''), ...otherWay,
@@ -996,7 +996,7 @@ function otherStep() {
       : faint('Nothing else from this maker is plugged in.'),
     problems(),
     h('div', { class: 'actions', style: { marginTop: '12px' } },
-      button('Look again', loadDevices, { kind: 'ghost small', ic: 'refresh' }),
+      button('Scan again', loadDevices, { kind: 'ghost small', ic: 'refresh' }),
       button('Done', () => { Object.assign(st, { step: 'pick', devices: null, server: null, error: null, why: null, other: null }); redrawPage(); }, { kind: 'ghost small' })));
 }
 

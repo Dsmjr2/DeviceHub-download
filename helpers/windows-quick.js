@@ -22,7 +22,7 @@ const ADVANCED = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\
 const SWITCHES = {
   appsDark: { key: PERSONALIZE, name: 'AppsUseLightTheme', on: 0, off: 1, def: false, title: 'Dark mode for apps', desc: 'Settings, File Explorer and the apps that follow Windows.' },
   windowsDark: { key: PERSONALIZE, name: 'SystemUsesLightTheme', on: 0, off: 1, def: null, title: 'Dark mode for Windows', desc: 'The taskbar, Start and notifications.' },
-  transparency: { key: PERSONALIZE, name: 'EnableTransparency', on: 1, off: 0, def: true, title: 'Transparency effects', desc: 'See-through taskbar, Start and windows. Off is a little lighter on older PCs.' },
+  transparency: { key: PERSONALIZE, name: 'EnableTransparency', on: 1, off: 0, def: true, title: 'Transparency effects', desc: 'Transparent taskbar, Start and windows. Turning it off can help older PCs.' },
   fileExtensions: { key: ADVANCED, name: 'HideFileExt', on: 0, off: 1, def: false, title: 'Show file name extensions', desc: 'report.pdf instead of report, in File Explorer.' },
   hiddenFiles: { key: ADVANCED, name: 'Hidden', on: 1, off: 2, def: false, title: 'Show hidden files', desc: 'Hidden files and folders such as AppData, in File Explorer.' },
 };

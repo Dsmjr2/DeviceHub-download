@@ -31,7 +31,7 @@ export function deviceChecks({ redraw = () => {} } = {}) {
   const cards = list.map((c) => {
     const d = devices[c.id];
     if (c.kind === 'polling') return pollingTest(pollHzOf(d), card, c.id, `${c.title}: polling rate`);
-    return card([h('h2', {}, `${c.title}: Test it with me`)], guidedTest(d, { after: () => worksReport(d, { invite: true }), redraw }));
+    return card([h('h2', {}, `${c.title}: guided test`)], guidedTest(d, { after: () => worksReport(d, { invite: true }), redraw }));
   });
   return h('section', { class: 'panel su-section su-checks' },
     h('header', { class: 'panel-head' }, h('h2', {}, 'Check your devices')),

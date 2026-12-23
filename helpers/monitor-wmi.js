@@ -14,7 +14,7 @@ $r = @(Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorBrightness | For
 ConvertTo-Json -Compress -InputObject $r`;
 const PS_SET = `$ErrorActionPreference = 'Stop'
 $m = Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorBrightnessMethods | Where-Object { $_.InstanceName -eq $env:DEVICEHUB_WMI_INSTANCE }
-if (-not $m) { throw 'that screen is not there now' }
+if (-not $m) { throw 'that screen is not connected' }
 Invoke-CimMethod -InputObject $m -MethodName WmiSetBrightness -Arguments @{ Timeout = [uint32]1; Brightness = [byte][int]$env:DEVICEHUB_WMI_VALUE } | Out-Null`;
 
 function run(script, extraEnv = {}) {

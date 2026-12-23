@@ -367,14 +367,14 @@ function profileCard(p, inUse) {
   const extra = useNote(p, use, s);
   const saved = p.savedAt && !Number.isNaN(Date.parse(p.savedAt)) ? `Updated ${new Date(p.savedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.` : '';
   const ask = (what) => { ui.confirm = { name: p.name, what }; ui.note = {}; rerender(); };
-  const differs = !inUse && readyChanges.length ? `${readyChanges.length} ${readyChanges.length === 1 ? 'setting differs' : 'settings differ'} from now.` : '';
+  const differs = !inUse && readyChanges.length ? `${readyChanges.length} ${readyChanges.length === 1 ? 'setting differs' : 'settings differ'} from your current settings.` : '';
   return h('div', { class: 'profile prof-detail' },
     h('div', { class: 'prof-head' },
       h('h2', {}, p.name),
       h('div', { class: 'actions' },
         inUse ? null : button('Use', () => { ui.note = {}; return applyWithPreview(p); }, { kind: 'primary small' }),
         button('Save current', () => ask('save'), { kind: 'small', title: 'Update this profile with your current device settings' }),
-        button('Edit', () => startEdit(p), { kind: 'small', title: 'Change, take out or add settings' }))),
+        button('Edit', () => startEdit(p), { kind: 'small', title: 'Change, remove or add settings' }))),
     asking === 'save' ? confirmBox('Overwrite this profile with your current device settings?', 'Save current', 'primary', () => saveHere(p))
       : asking === 'delete' ? confirmBox(`Delete "${p.name}"?`, 'Delete', 'danger', () => deleteProfile(p)) : null,
     note ? h('div', { class: `prof-note${note.kind ? ` ${note.kind}` : ''}`, role: 'status' }, note.text) : null,
@@ -452,7 +452,7 @@ function editRow(ref) {
   return h('div', { class: 'prof-edit-row' },
     h('span', {}, pl.label + unit),
     editControl(ref, pl, cur),
-    h('button', { class: 'prof-edit-x', 'aria-label': `Take ${pl.label} out of ${e.name}`, title: 'Take out of this profile', onclick: () => { e.draft = removeAt(e.draft, ref); delete e.raw[ref]; delete e.errors[ref]; rerender(); } }, '×'),
+    h('button', { class: 'prof-edit-x', 'aria-label': `Remove ${pl.label} from ${e.name}`, title: 'Remove from this profile', onclick: () => { e.draft = removeAt(e.draft, ref); delete e.raw[ref]; delete e.errors[ref]; rerender(); } }, '×'),
     e.errors[ref] ? h('div', { class: 'err', role: 'status' }, `${pl.label}: ${e.errors[ref]}.`) : null);
 }
 
@@ -486,7 +486,7 @@ async function saveEdit() {
   const name = String(e.draft.name || '').trim().slice(0, 100);
   e.error = !name ? 'Type a name.'
     : name.toLowerCase() !== e.name.toLowerCase() && (list || []).some((x) => x.name.toLowerCase() === name.toLowerCase()) ? `"${name}" exists. Pick another name.`
-      : Object.keys(e.errors).length ? 'Fix the boxes marked in red.'
+      : Object.keys(e.errors).length ? 'Fix the fields marked in red.'
         : !countSettings(e.draft) ? 'Keep at least one setting, or delete the profile.' : '';
   if (e.error) { rerender(); return; }
   const old = (list || []).find((x) => x.name === e.name);
@@ -601,7 +601,7 @@ function newTile() {
       h('div', { class: 'actions' }, button('Next', () => flowNext(), { kind: 'primary small' }), button('Cancel', cancel, { kind: 'ghost small' })));
   }
   return h('div', { class: 'profile prof-flow' }, h('h3', {}, `New profile: ${a.name}`),
-    h('div', { class: 'prof-when' }, 'Untick what to leave alone.'),
+    h('div', { class: 'prof-when' }, 'Clear the settings to leave out.'),
     ...flowKeys(a).map((g) => flowGroup(a, g)),
     err,
     h('div', { class: 'actions' }, button('Save', () => flowSave(), { kind: 'primary small' }), button('Cancel', cancel, { kind: 'ghost small' })));
@@ -620,13 +620,13 @@ function moveCard() {
     fetch('/api/game-settings/backup').then((r) => (r.ok ? r.json() : null)).then((j) => { moveGames = j; rerender(); }).catch(() => {});
   }
   const putBackGames = async () => {
-    moveNote = 'Putting game settings back…'; rerender();
+    moveNote = 'Restoring game settings…'; rerender();
     try {
       const r = await fetch('/api/game-settings/put-back', { method: 'POST' });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || `error ${r.status}`);
-      moveNote = j.failed ? `${j.done} put back, ${j.failed} not (see Activity).` : `Put back: ${j.games.join(', ')}.`;
-    } catch (e) { moveNote = `Not put back: ${e.message}.`; }
+      moveNote = j.failed ? `${j.done} restored, ${j.failed} not (see Activity).` : `Restored: ${j.games.join(', ')}.`;
+    } catch (e) { moveNote = `Not restored: ${e.message}.`; }
     moveAsked = false; rerender();
   };
   const save = async () => {
@@ -647,7 +647,7 @@ function moveCard() {
     row('Setup file', 'Profiles, game settings, keys, macros and sound.', h('div', { class: 'srow-ctl' },
       button('Save', save, { kind: 'ghost small' }), button('Load…', loadSetupFile, { kind: 'ghost small' }))),
     ...others.slice(0, 3).map((o) => row(`From ${o.pc}`, 'Its OneDrive copy. You pick what to bring.', button('Review', () => bring(o.pc), { kind: 'ghost small' }))),
-    moveGames ? row('Game settings', `Loaded ${dateTime(moveGames.at)}: ${moveGames.games.join(', ')}.`, button('Put back', putBackGames, { kind: 'ghost small' })) : null,
+    moveGames ? row('Game settings', `Loaded ${dateTime(moveGames.at)}: ${moveGames.games.join(', ')}.`, button('Restore', putBackGames, { kind: 'ghost small' })) : null,
     moveNote ? h('div', { class: 'faint', role: 'status', style: { marginTop: '8px' } }, moveNote) : null);
 }
 

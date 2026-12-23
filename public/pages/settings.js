@@ -238,7 +238,7 @@ function publishRow() {
 function setupRow() {
   if (!setupWatch) setupWatch = watchSetup(() => { if (location.hash === '#/settings') rerender(); });
   const n = setupNeeds();
-  return row('Setup', n == null ? 'Checking…' : n === 0 ? 'All set.' : `${n} thing${n === 1 ? ' needs' : 's need'} you.`,
+  return row('Setup', n == null ? 'Checking…' : n === 0 ? 'Setup complete.' : `${n} item${n === 1 ? ' needs' : 's need'} attention.`,
     button(n ? 'Set up' : 'Open', () => { location.hash = '#/setup'; }, { kind: n ? 'small' : 'ghost small' }));
 }
 

@@ -429,7 +429,7 @@ export async function selfCheck(a, write, { folder, mark = {}, backup, log = () 
     if (!same(after, before)) {
       // it moved: the value read just before goes back once, and nothing else is written
       try { await inTime(write.call(a, s.key, before), 'putting it back'); r.putBack = same((await inTime(a.read(), 'reading it back'))?.[s.key], before); } catch { r.putBack = false; }
-      stopped = `${s.label} did not read back${r.putBack ? '' : ' and could not be put back'}`;
+      stopped = `${s.label} did not read back${r.putBack ? '' : ' and could not be restored'}`;
     }
     keys[s.key] = r;
   }

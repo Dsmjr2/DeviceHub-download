@@ -9,7 +9,7 @@ DeviceHub connects to your mouse, headset and keyboard automatically using its b
    SteelSeries, Corsair, HyperX and ROCCAT mice; Logitech, SteelSeries Arctis, Corsair, HyperX, Audeze Maxwell, Astro A50 and Turtle Beach headsets; Logitech,
    Razer, Corsair, Keychron, Wooting, ROCCAT, HyperX and SteelSeries Apex keyboards) and installs a matching driver by itself.
    What a driver does once installed: every library or learned driver without a prior real-device test record only reads at first. Its settings stay
-   read-only until you press **Turn on settings** on its page or **Set it all up** on Setup. DeviceHub then writes each
+   read-only until you press **Turn on settings** on its page or **Set up everything** on Setup. DeviceHub then writes each
    setting's current value back once and reads it the same to make sure it works; each one that passes can then be
    changed. (A driver whose device.json records a run on a real device does that check by itself when it connects.)
    Nothing is installed for a device DeviceHub already runs itself.

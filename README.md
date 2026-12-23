@@ -22,7 +22,7 @@ Plug in any of them and DeviceHub shows just the ones you have. Other devices co
 (`device-library/`: Logitech, Razer, ASUS ROG, Glorious, SteelSeries, Corsair, HyperX and ROCCAT mice; Logitech,
 SteelSeries Arctis, Corsair, HyperX, Audeze Maxwell, Astro A50 and Turtle Beach headsets; Logitech, Razer, Corsair, Keychron, Wooting, ROCCAT, HyperX and SteelSeries Apex keyboards), installed automatically by auto setup when it
 matches your USB devices, or from **Learn a device**, a step-by-step wizard that makes a driver from what the maker's
-app sends. Setup lists what was found on the PC and any device from a known brand, with a Learn it button.
+app sends. Setup lists what was found on the PC and any device from a known brand, with a Learn this device button.
 
 Plus: profiles for all three and for devices you added (with automatic switching when a game starts), **Get help**
 (in Settings, on the Equalizer and on Setup rows: a short report, shown to you in full first, sent only when you click), **Supported devices**

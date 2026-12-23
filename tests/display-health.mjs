@@ -19,7 +19,7 @@ const check = (ok, what) => { if (!ok) fails.push(what); };
 // ---------- refresh-rate flag ----------
 const modes = [[2560, 1440, 144], [2560, 1440, 120], [2560, 1440, 60], [1920, 1080, 240], [1920, 1080, 60]];
 const f1 = dt.refreshFlag({ width: 2560, height: 1440, hz: 60, modes });
-check(f1 && f1.text === 'Running at 60 Hz; this screen does 144 Hz.' && f1.fix.hz === 144 && f1.fix.width === 2560, `60 Hz on a 144 Hz screen is flagged with a fix (${JSON.stringify(f1)})`);
+check(f1 && f1.text === 'Running at 60 Hz; this screen supports 144 Hz.' && f1.fix.hz === 144 && f1.fix.width === 2560, `60 Hz on a 144 Hz screen is flagged with a fix (${JSON.stringify(f1)})`);
 check(dt.refreshFlag({ width: 2560, height: 1440, hz: 144, modes }) === null, 'at its highest rate: no flag');
 check(dt.refreshFlag({ width: 2560, height: 1440, hz: 143, modes }) === null, '143 vs 144 Hz is the same rate: no flag');
 check(dt.refreshFlag({ width: 1920, height: 1080, hz: 60, modes })?.fix.hz === 240, 'the highest rate at the CURRENT resolution (240 at 1080p, not 144)');
@@ -73,7 +73,7 @@ function fakePc({ refuseReadBack = false } = {}) {
   check(screens[0].hz === 60 && !ctl.state().pending, 'not kept: back to 60 Hz at 15 s');
   const back = calls.filter(([op]) => op === 'mode').pop();
   check(back[1].hz === 60 && back[1].persist === 1, 'put back from the backup');
-  check(/not kept, so it is back as it was/.test(ctl.state().last?.text || '') && ctl.state().last.ok, `the result says so (${ctl.state().last?.text})`);
+  check(/not kept\. Previous setting restored/.test(ctl.state().last?.text || '') && ctl.state().last.ok, `the result says so (${ctl.state().last?.text})`);
 }
 { // Keep saves it
   const { ctl, calls, clock, screens } = fakePc();
@@ -90,7 +90,7 @@ function fakePc({ refuseReadBack = false } = {}) {
   check(screens[0].hdr.on === true && !on.pending && on.last.ok && /HDR on/.test(on.last.text), 'HDR on at once, nothing waits for Keep');
   await ctl.change('S1', 'mode', { width: 2560, height: 1440, hz: 144 });
   const st = await ctl.revert();
-  check(screens[0].hz !== 144 && !st.pending && /back as it was/.test(st.last.text), 'Undo: the mode is back');
+  check(screens[0].hz !== 144 && !st.pending && /previous setting restored/.test(st.last.text), 'Undo: the mode is back');
 }
 { // one at a time, and refusals
   const { ctl } = fakePc();
@@ -99,9 +99,9 @@ function fakePc({ refuseReadBack = false } = {}) {
   check(e && /Keep or undo the last change first/.test(e.message), 'a second change waits for the first');
   await ctl.revert();
   e = null; try { await ctl.change('S2', 'hdr', true); } catch (x) { e = x; }
-  check(e && /does not offer HDR/.test(e.message), 'HDR refused on a screen without it');
+  check(e && /does not support HDR/.test(e.message), 'HDR refused on a screen without it');
   e = null; try { await ctl.change('S1', 'mode', { width: 1234, height: 567, hz: 60 }); } catch (x) { e = x; }
-  check(e && /does not offer that mode/.test(e.message), 'a mode the screen does not list is refused before anything is sent');
+  check(e && /does not support that mode/.test(e.message), 'a mode the screen does not list is refused before anything is sent');
   e = null; try { await ctl.change('S1', 'primary', true); } catch (x) { e = x; }
   check(e && /already the main screen/.test(e.message), 'already main');
 }
@@ -115,7 +115,7 @@ function fakePc({ refuseReadBack = false } = {}) {
 { // a change Windows does not show is put back at once
   const { ctl, calls } = fakePc({ refuseReadBack: true });
   const st = await ctl.change('S1', 'mode', { width: 2560, height: 1440, hz: 144 });
-  check(!st.pending && st.last && !st.last.ok && /did not take/.test(st.last.text), `read-back differs: put back, said plainly (${JSON.stringify(st.last)})`);
+  check(!st.pending && st.last && !st.last.ok && /did not apply/.test(st.last.text), `read-back differs: put back, said plainly (${JSON.stringify(st.last)})`);
   check(calls.filter(([op]) => op === 'mode').length === 2, 'and the backed-up mode was written back');
 }
 

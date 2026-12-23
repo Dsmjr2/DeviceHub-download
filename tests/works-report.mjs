@@ -76,7 +76,7 @@ try {
   setMark({ ...MARK }); setVerified({ dpi: { ok: true, value: 800, readBack: 800 }, sleep: { ok: true, value: 1, readBack: 1 } });
   ok(/Turn on settings first/.test(buildRecord(snap(), { root }).why || ''), 'before Turn on settings: no record');
   setMark({ ...MARK, settingsOn: { at: '2026-10-22T10:30:00Z' } });
-  ok(/Test it with me first \(2 settings/.test(buildRecord(snap(), { root }).why || ''), 'before Test it with me: no record');
+  ok(/Run the guided test first \(2 settings/.test(buildRecord(snap(), { root }).why || ''), 'before Test it with me: no record');
   setTried({ dpi: 'yes' });
   ok(/1 setting not tried/.test(buildRecord(snap(), { root }).why || ''), 'one setting left untried: no record');
   setTried({ dpi: 'no', sleep: 'yes' });
@@ -84,7 +84,7 @@ try {
   setTried({ dpi: 'unsure', sleep: 'unsure' });
   ok(/did not see any/.test(buildRecord(snap(), { root }).why || ''), 'nothing seen: no record');
   put(`${copy}/tried.json`, JSON.stringify({ driverSha: 'f'.repeat(64), keys: { dpi: { answer: 'yes' }, sleep: { answer: 'yes' } } }));
-  ok(/Test it with me first/.test(buildRecord(snap(), { root }).why || ''), 'answers for another driver text do not count');
+  ok(/Run the guided test first/.test(buildRecord(snap(), { root }).why || ''), 'answers for another driver text do not count');
   setTried({ dpi: 'yes', sleep: 'unsure' });
   let b = buildRecord(snap(), { root });
   ok(b.ok && b.record.seen.join() === 'dpi' && b.record.driver === 'acme-glide' && b.record.driverSha === SHA && b.record.model === 'Glide Pro' && b.record.date === '2026-10-22' && b.record.firmware === 'Mouse firmware 1.0.2.15' && b.record.checked === 2 && b.record.settings.join() === 'dpi,sleep', `the record (${JSON.stringify(b)})`);

@@ -99,7 +99,7 @@ export function replayCard(redraw) {
   }
   // installed, never opened: OBS's first start is the person's (it asks its own question); then turn instant replay on
   if (st.firstRun) {
-    return card(head, row('First, open OBS once', 'Open OBS once, close its question, close OBS, then turn instant replay on here.',
+    return card(head, row('First, open OBS once', 'Open OBS once, close its setup prompt, close OBS, then turn instant replay on here.',
       button('Open OBS', () => post('/api/replay/open-obs', {}, redraw), { kind: 'primary small' })),
     note ? h('p', { class: 'faint', style: { margin: '6px 0 0' } }, note) : null);
   }

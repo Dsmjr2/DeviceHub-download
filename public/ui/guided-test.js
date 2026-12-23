@@ -30,7 +30,7 @@ export function lookFor(s, kind = 'device') {
   if (/bright|light|led|logo|glow|color|colour|effect|rgb|backlight/.test(t)) return `Look at the ${k}'s lights.`;
   if (/dpi|sens|speed|accel/.test(t) && /mouse/.test(k)) return 'Move the mouse: the pointer should move at a different speed.';
   if (/vol|sidetone|eq|bass|treble|gain|mic|chat/.test(t)) return 'Listen on the headset.';
-  if (/sleep|timeout|idle|poll|rate|debounce|lift|off after/.test(t)) return "This one can be hard to notice. Can't tell is fine.";
+  if (/sleep|timeout|idle|poll|rate|debounce|lift|off after/.test(t)) return "This one can be hard to notice. Not sure is fine.";
   return `Watch or listen to the ${k}.`;
 }
 const shown = (s, v) => {
@@ -66,8 +66,8 @@ export function guidedTest(d, { after = () => null, redraw = () => {} } = {}) {
     s.stage = 'ready';
     const x = setting(left.key);
     write(id, left.key, left.from, { label: x?.label || left.key, display: x ? shown(x, left.from) : String(left.from), silent: true, noUndo: true })
-      .then(() => { setPending(id, null); set({ msg: `${x?.label || left.key} was put back to ${x ? shown(x, left.from) : left.from} (the window closed during the test).` }); })
-      .catch((e) => { s.stuck = { key: left.key, from: left.from }; set({ msg: `${x?.label || left.key} was left at its test value and could not be put back (${e.message}). Set it on this page.` }); });
+      .then(() => { setPending(id, null); set({ msg: `${x?.label || left.key} was restored to ${x ? shown(x, left.from) : left.from} (the window closed during the test).` }); })
+      .catch((e) => { s.stuck = { key: left.key, from: left.from }; set({ msg: `${x?.label || left.key} was left at its test value and could not be restored (${e.message}). Set it on this page.` }); });
   }
   const load = () => {
     if (isDemo()) return set({ tried: {} });
@@ -82,7 +82,7 @@ export function guidedTest(d, { after = () => null, redraw = () => {} } = {}) {
     clearTimeout(s.timer);
     const x = setting(s.key);
     try { await write(id, s.key, s.from, { label: x?.label || s.key, display: x ? shown(x, s.from) : String(s.from), silent: true, noUndo: true }); setPending(id, null); s.stuck = null; return true; }
-    catch (e) { s.stuck = { key: s.key, from: s.from }; set({ stage: 'ready', msg: `${x?.label || s.key} was not put back (${e.message}). Set it on this page.` }); return false; }
+    catch (e) { s.stuck = { key: s.key, from: s.from }; set({ stage: 'ready', msg: `${x?.label || s.key} was not restored (${e.message}). Set it on this page.` }); return false; }
   };
   const tryIt = async (x) => {
     // after a put-back that failed, the device still holds the test value: the original is the one kept
@@ -93,7 +93,7 @@ export function guidedTest(d, { after = () => null, redraw = () => {} } = {}) {
     if (!isDemo()) setPending(id, { key: x.key, from });
     try { await write(id, x.key, to, { label: x.label, display: shown(x, to), silent: true, noUndo: true }); }
     catch (e) { if (!s.stuck) setPending(id, null); return set({ stage: 'ready', msg: `${x.label} could not be changed: ${e.message}` }); }
-    s.timer = setTimeout(async () => { if (s.stage === 'asked' && s.key === x.key && (await putBack())) set({ stage: 'ready', msg: `No answer, so ${x.label} was put back.` }); }, PUT_BACK_MS);
+    s.timer = setTimeout(async () => { if (s.stage === 'asked' && s.key === x.key && (await putBack())) set({ stage: 'ready', msg: `No answer, so ${x.label} was restored.` }); }, PUT_BACK_MS);
     set({ stage: 'asked' });
   };
   async function answer(key, a) {
@@ -115,29 +115,29 @@ export function guidedTest(d, { after = () => null, redraw = () => {} } = {}) {
     if (s.stage === 'asked' || (s.stage === 'busy' && s.key)) {
       const x = setting(s.key);
       if (s.stage === 'busy') return box.replaceChildren(small('One moment…'));
-      if (!x) return box.replaceChildren(small('The device went away during the test. Plug it back in, then try again.'));
+      if (!x) return box.replaceChildren(small('The device was disconnected during the test. Plug it back in, then try again.'));
       return box.replaceChildren(h('div', { class: 'works-invite' },
         h('p', {}, h('b', {}, `${x.label}: ${shown(x, s.from)} → ${shown(x, s.to)}. `), 'Did you notice it change?'),
         small(`${lookFor(x, kind)} It goes back to ${shown(x, s.from)} when you answer.`),
-        row(button('Yes', () => answer(x.key, 'yes'), { kind: 'primary small' }), button('No', () => answer(x.key, 'no'), { kind: 'ghost small' }), button("Can't tell", () => answer(x.key, 'unsure'), { kind: 'ghost small' }))));
+        row(button('Yes', () => answer(x.key, 'yes'), { kind: 'primary small' }), button('No', () => answer(x.key, 'no'), { kind: 'ghost small' }), button('Not sure', () => answer(x.key, 'unsure'), { kind: 'ghost small' }))));
     }
     if (st.no.length) {
       return box.replaceChildren(h('div', { class: 'works-invite' },
-        h('p', {}, h('b', {}, 'Something did not work. '), `${st.no.map((x) => x.label).join(', ')} did not change for you. Settings > Get help sends what DeviceHub saw, so the driver can be fixed.`),
+        h('p', {}, h('b', {}, 'Something did not work. '), `${st.no.map((x) => x.label).join(', ')} did not change. Settings > Get help sends what DeviceHub saw, so the driver can be fixed.`),
         row(button('Test again', () => { for (const x of st.no) delete s.tried[x.key]; set({ stage: 'ready', msg: '' }); }, { kind: 'ghost small' }))));
     }
     if (!st.left.length) {
       const done = after(d);
       return box.replaceChildren(
-        small(`Tested with you: ${st.yes.length} seen${st.unsure.length ? `, ${st.unsure.length} can't tell` : ''}.`),
-        st.yes.length ? done || '' : small("Nothing you could see changed, so it can't be reported as working yet."),
+        small(`Guided test: ${st.yes.length} confirmed${st.unsure.length ? `, ${st.unsure.length} not sure` : ''}.`),
+        st.yes.length ? done || '' : small("No change was confirmed, so it can't be reported as working yet."),
         row(button('Test again', () => { s.tried = {}; set({ stage: 'ready', msg: '' }); }, { kind: 'ghost small' })));
     }
     const x = st.left[0];
     const step = total - st.left.length + 1;
     if (s.stage === 'idle' && step === 1) {
       return box.replaceChildren(h('div', { class: 'works-invite' },
-        h('p', {}, h('b', {}, 'Test it with me. '), `DeviceHub changes each setting for a moment, asks if you noticed, then puts it back. ${total} setting${total === 1 ? '' : 's'}, about a minute.`),
+        h('p', {}, h('b', {}, 'Guided test. '), `DeviceHub changes each setting for a moment, asks if you noticed, then restores it. ${total} setting${total === 1 ? '' : 's'}, about a minute.`),
         row(button('Start', () => set({ stage: 'ready' }), { kind: 'primary small' }))));
     }
     const to = testValue(x, devices[id]?.values?.[x.key]);

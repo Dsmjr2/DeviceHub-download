@@ -36,7 +36,7 @@ public static class DhSleep2 {
         Guid s = Active(); uint v;
         Guid sub = screen ? VideoSub : SleepSub, set = screen ? VideoIdle : Standby;
         uint r = ac ? PowerReadACValueIndex(IntPtr.Zero, ref s, ref sub, ref set, out v) : PowerReadDCValueIndex(IntPtr.Zero, ref s, ref sub, ref set, out v);
-        if (r != 0) throw new Exception((screen ? "Screen off after" : "Sleep after") + " could not be read (" + r + ")");
+        if (r != 0) throw new Exception((screen ? "Turn off screen after" : "Sleep after") + " could not be read (" + r + ")");
         return v;
     }
     public static void Write(bool screen, bool ac, uint v) {
@@ -44,7 +44,7 @@ public static class DhSleep2 {
         Guid sub = screen ? VideoSub : SleepSub, set = screen ? VideoIdle : Standby;
         uint r = ac ? PowerWriteACValueIndex(IntPtr.Zero, ref s, ref sub, ref set, v) : PowerWriteDCValueIndex(IntPtr.Zero, ref s, ref sub, ref set, v);
         if (r == 5) throw new Exception("Windows needs administrator rights to change this power plan");
-        if (r != 0) throw new Exception((screen ? "Screen off after" : "Sleep after") + " could not be changed (" + r + ")");
+        if (r != 0) throw new Exception((screen ? "Turn off screen after" : "Sleep after") + " could not be changed (" + r + ")");
         PowerSetActiveScheme(IntPtr.Zero, ref s);   // the active plan's new value takes effect now
     }
 }

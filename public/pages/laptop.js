@@ -69,7 +69,7 @@ async function setMode(mode) {
 const hours = (m) => (m == null ? null : m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`);
 export function healthLine(b) {
   if (!b || b.health == null) return 'Windows does not report its health.';
-  const age = b.health >= 90 ? 'Like new.' : b.health >= 80 ? 'Normal wear.' : b.health >= 60 ? 'Worn: it runs out sooner than it did.' : 'Very worn: think about a new battery.';
+  const age = b.health >= 90 ? 'Like new.' : b.health >= 80 ? 'Normal wear.' : b.health >= 60 ? 'Worn: shorter battery life than when new.' : 'Very worn: consider replacing the battery.';
   return `Holds ${b.health}% of its original charge.${b.cycles ? ` ${b.cycles} charge cycles.` : ''} ${age}`;
 }
 

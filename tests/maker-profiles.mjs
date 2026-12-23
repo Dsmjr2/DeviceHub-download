@@ -1,4 +1,4 @@
-// "Bring over from G HUB" (helpers/maker-profiles.mjs, public/ui/maker-import.js): G HUB's mouse setups found in its JSON,
+// "Import from G HUB" (helpers/maker-profiles.mjs, public/ui/maker-import.js): G HUB's mouse setups found in its JSON,
 // read from a COPY of its database (the original is never opened or changed), and each made into a DeviceHub profile
 // only on a click. Run: node tests/maker-profiles.mjs (no G HUB needed: a pretend settings.db is built here)
 import fs from 'node:fs';
@@ -61,7 +61,7 @@ ok(new RegExp(`id: '${LOGITECH_ID}'`).test(driver) && /key: 'dpi'/.test(driver) 
 const src = fs.readFileSync(path.join(REAL, 'helpers/maker-profiles.mjs'), 'utf8').replace(/\/\/.*$/gm, '');
 ok(/readOnly: true/.test(src) && /copyFileSync\(file, copy\)/.test(src) && /new DatabaseSync\(file, \{ readOnly: true \}\)/.test(src) && !/writeFileSync|unlinkSync\(file|DatabaseSync\(GHUB/.test(src), 'only a copy is opened, read-only');
 const ui = fs.readFileSync(path.join(REAL, 'public/ui/maker-import.js'), 'utf8');
-ok(/button\('Make a profile', \(\) => make\(s, i\)/.test(ui) && !/\/api\/agent\/write|write\(/.test(ui.replace(/\/\/.*$/gm, '')), 'a profile is made on a click; nothing is written to the mouse');
+ok(/button\('Create profile', \(\) => make\(s, i\)/.test(ui) && !/\/api\/agent\/write|write\(/.test(ui.replace(/\/\/.*$/gm, '')), 'a profile is made on a click; nothing is written to the mouse');
 ok(/makerImportCard\(/.test(fs.readFileSync(path.join(REAL, 'public/pages/profiles.js'), 'utf8')) && /'\/api\/maker-profiles'/.test(fs.readFileSync(path.join(REAL, 'server.js'), 'utf8')), 'the Profiles page and the route');
 
 if (fails.length) { console.log(`maker-profiles: ${fails.length} failed`); for (const f of fails) console.log(`  FAIL ${f}`); process.exit(1); }

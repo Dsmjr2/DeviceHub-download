@@ -273,7 +273,7 @@ function create(opts = {}) {
   // sets it, then reads Windows' own setting back and compares
   async function applyWindows(p) {
     const back = (await powershell(PS_SET, { DEVICEHUB_WALLPAPER: p })).trim();
-    if (path.resolve(back || '.').toLowerCase() !== path.resolve(p || '.').toLowerCase() && !(p === '' && back === '')) throw new Error(`Windows did not take it (its wallpaper reads back as ${back || 'none'}).`);
+    if (path.resolve(back || '.').toLowerCase() !== path.resolve(p || '.').toLowerCase() && !(p === '' && back === '')) throw new Error(`Windows did not apply it (its wallpaper reads back as ${back || 'none'}).`);
   }
 
   async function setWindows(name) {
@@ -334,7 +334,7 @@ function create(opts = {}) {
     const kept = readPrevious();
     if (!kept) throw Object.assign(new Error('Nothing to undo: no earlier wallpaper was kept.'), { code: 400 });
     const target = undoTarget(kept);
-    if (target == null) throw Object.assign(new Error(`The earlier wallpaper (${kept.path}) is no longer there, so it cannot be put back.`), { code: 400, gone: true });
+    if (target == null) throw Object.assign(new Error(`The earlier wallpaper (${kept.path}) is no longer there, so it cannot be restored.`), { code: 400, gone: true });
     // 31 Oct 2026: the person changed the wallpaper in Windows since; their choice is not undone
     if (!inside(await currentWindows(), DIR)) throw Object.assign(new Error('Nothing to undo: the wallpaper was changed in Windows since DeviceHub set it.'), { code: 400, changed: true });
     await applyWindows(target);

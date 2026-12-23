@@ -88,14 +88,14 @@ export function createGamingMode({ power, plan, sleep, wifi, replay, store, back
       const s = state();
       if (!s.on) return status();
       const b = s.before || {}, out = [];
-      const undo = async (what, fn, text) => { try { await fn(); out.push({ what, ok: true, text }); } catch (e) { out.push({ what, ok: false, text: `${text}: not put back (${e.message})` }); } };
-      if (b.replay === false) await undo('replay', () => replay.set({ on: false }), 'Instant replay off again');
-      if (b.wifi) await undo('wifi', async () => { const r = await wifi.resume('Gaming mode off'); if (!r.ok) throw new Error(r.text); }, 'Wi-Fi scans back on');
-      if (b.sleepAc != null) await undo('sleep', () => sleep.change('ac', b.sleepAc, { undoing: true }), 'Sleep after (plugged in) back');
-      if (b.power) await undo('power', async () => { const got = await power.set(b.power); if (got !== b.power) throw new Error(`Windows reads ${got}`); }, `Power mode back to ${b.power}`);
-      if (b.plan) await undo('power', async () => { await plan.set(b.plan); if ((await plan.active()) !== b.plan) throw new Error('Windows has another plan'); }, 'Power plan back');
+      const undo = async (what, fn, text) => { try { await fn(); out.push({ what, ok: true, text }); } catch (e) { out.push({ what, ok: false, text: `${text}: not restored (${e.message})` }); } };
+      if (b.replay === false) await undo('replay', () => replay.set({ on: false }), 'Instant replay off');
+      if (b.wifi) await undo('wifi', async () => { const r = await wifi.resume('Gaming mode off'); if (!r.ok) throw new Error(r.text); }, 'Wi-Fi scans on');
+      if (b.sleepAc != null) await undo('sleep', () => sleep.change('ac', b.sleepAc, { undoing: true }), 'Sleep after (plugged in) restored');
+      if (b.power) await undo('power', async () => { const got = await power.set(b.power); if (got !== b.power) throw new Error(`Windows reads ${got}`); }, `Power mode restored to ${b.power}`);
+      if (b.plan) await undo('power', async () => { await plan.set(b.plan); if ((await plan.active()) !== b.plan) throw new Error('Windows has another plan'); }, 'Power plan restored');
       save({ on: false, at: new Date(now()).toISOString(), last: out });
-      log(`Gaming mode off (${why}): ${out.length ? out.map((x) => x.text).join('; ') : 'nothing to put back'}`, out.every((x) => x.ok) ? 'good' : 'bad');
+      log(`Gaming mode off (${why}): ${out.length ? out.map((x) => x.text).join('; ') : 'nothing to restore'}`, out.every((x) => x.ok) ? 'good' : 'bad');
       return status();
     });
   }

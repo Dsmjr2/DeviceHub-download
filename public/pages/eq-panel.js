@@ -244,8 +244,8 @@ function eqCard(redraw) {
           // Reset sound to normal (22 Oct 2026, Shawn: "make a revert to default in the app so he can easily do it"):
           // every effect off, asked once in place; presets are kept
           h('div', { class: 'srow' },
-            h('div', {}, h('div', { class: 'srow-title' }, 'Reset sound to normal'),
-              h('div', { class: 'srow-desc' }, ui.resetAsk ? 'All effects off? Presets are kept.' : ui.resetDone || 'All EQ and effects off.')),
+            h('div', {}, h('div', { class: 'srow-title' }, 'Reset sound'),
+              h('div', { class: 'srow-desc' }, ui.resetAsk ? 'Turn off all effects? Presets are kept.' : ui.resetDone || 'Turns off EQ and all effects.')),
             h('div', { class: 'srow-ctl' }, ui.resetAsk
               ? h('div', { class: 'actions' },
                 button('Yes, reset', async () => { try { ui.eq = await env.api('/api/eq/reset', {}); ui.resetDone = 'Done. EQ is off.'; } catch (e) { ui.resetDone = `Not reset: ${e.message}`; } ui.resetAsk = false; rerender(); }, { kind: 'primary small' }),
@@ -300,7 +300,7 @@ export function soundTools() {
       toggle({ value: x.micRumble, label: 'Cut rumble', onCommit: (on) => mustExtras({ micRumble: on }) })),
     row('Voice clarity', 'Easier to understand.',
       toggle({ value: x.micClarity, label: 'Voice clarity', onCommit: (on) => mustExtras({ micClarity: on }) })),
-    row('Smooth highs', 'Tames hiss and sharp sounds.',
+    row('Smooth highs', 'Reduces hiss and sharp sounds.',
       toggle({ value: !!x.micDeEss, label: 'Smooth highs', onCommit: (on) => mustExtras({ micDeEss: on }) })),
     row('Even volume', ui.eq.levelerAvailable ? 'Turn off Discord\'s auto gain.' : 'Needs ReaPlugs installed.',
       toggle({ value: !!x.micLevel && ui.eq.levelerAvailable, disabled: !ui.eq.levelerAvailable, label: 'Even volume', onCommit: (on) => mustExtras({ micLevel: on }) })));

@@ -33,7 +33,7 @@ export function makerImportCard(rerender = () => {}) {
   const setups = st.ghub?.setups || [];
   if (!setups.length) return null;
   const make = async (s, i) => {
-    st.note[i] = 'Making it…'; rerender();
+    st.note[i] = 'Creating profile…'; rerender();
     try {
       const list = await loadProfiles();
       const p = profileFrom(s, (list || []).map((x) => x.name), (list || []).length);
@@ -41,13 +41,13 @@ export function makerImportCard(rerender = () => {}) {
       await saveProfiles([...(list || []), p]);
       const back = await loadProfiles();
       if (!(back || []).some((x) => x.name === p.name)) throw new Error('it was not saved');
-      st.note[i] = `Made "${p.name}". Apply it from its card below; DeviceHub checks each value against the mouse first.`;
-    } catch (e) { st.note[i] = `Not made: ${e.message}`; }
+      st.note[i] = `Created "${p.name}". Apply it from its card below; DeviceHub checks each value against the mouse first.`;
+    } catch (e) { st.note[i] = `Not created: ${e.message}`; }
     rerender();
   };
-  return card([h('h2', {}, 'Bring over from G HUB')],
+  return card([h('h2', {}, 'Import from G HUB')],
     h('p', { class: 'faint', style: { margin: '0 0 10px' } }, 'Turn your G HUB mouse setups into profiles. Nothing changes until you apply one.'),
     ...setups.map((s, i) => h('div', { class: 'row', style: { alignItems: 'center', gap: '10px', padding: '6px 0' } },
       h('div', { class: 'grow' }, h('b', {}, s.name), h('small', { class: 'faint', style: { display: 'block' } }, st.note[i] || line(s))),
-      /^Made /.test(st.note[i] || '') ? null : button('Make a profile', () => make(s, i), { kind: 'ghost small', ic: 'plus' }))));
+      /^Created /.test(st.note[i] || '') ? null : button('Create profile', () => make(s, i), { kind: 'ghost small', ic: 'plus' }))));
 }

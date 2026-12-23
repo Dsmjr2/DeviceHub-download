@@ -39,16 +39,16 @@ export function pcCommands(q) {
   let m;
   if ((m = /^(?:gaming|game)\s*(?:mode|boost)\s+(on|off)$/.exec(q))) {
     const on = m[1] === 'on';
-    return { dynamic: true, group: 'PC', icon: 'bolt', label: `Gaming mode ${m[1]}`, run: () => postOr('/api/gaming-mode', { on }, on ? 'Gaming mode on' : 'Gaming mode off: everything put back', 'Gaming mode not changed') };
+    return { dynamic: true, group: 'PC', icon: 'bolt', label: `Gaming mode ${m[1]}`, run: () => postOr('/api/gaming-mode', { on }, on ? 'Gaming mode on' : 'Gaming mode off. Settings restored.', 'Gaming mode not changed') };
   }
   if (/^(?:save\s+(?:a\s+)?(?:replay|clip)|record\s+last|replay\s+save|clip(?:\s+that|\s+it)?)$/.test(q)) {
     return { dynamic: true, group: 'PC', icon: 'play', label: 'Save replay (Record last)', run: () => postOr('/api/replay/save', {}, 'Replay saved', 'Replay not saved') };
   }
-  const sl = /^(sleep|screen\s+off)\s+(?:after\s+)?(?:(\d{1,3})\s*(min|mins|minutes?|h|hours?)?|(never))$/.exec(q);
+  const sl = /^(sleep|screen\s+off|turn\s+off\s+(?:the\s+)?(?:screen|display))\s+(?:after\s+)?(?:(\d{1,3})\s*(min|mins|minutes?|h|hours?)?|(never))$/.exec(q);
   if (sl) {
     const minutes = sl[4] ? 0 : Number(sl[2]) * (/^h/.test(sl[3] || '') ? 60 : 1);
     if (!SLEEP_MINUTES.includes(minutes)) return null;
-    const what = sl[1] === 'sleep' ? 'Sleep after' : 'Screen off after', which = sl[1] === 'sleep' ? 'ac' : 'screenAc';
+    const what = sl[1] === 'sleep' ? 'Sleep after' : 'Turn off screen after', which = sl[1] === 'sleep' ? 'ac' : 'screenAc';
     const shown = minutes === 0 ? 'Never' : minutes >= 60 && minutes % 60 === 0 ? `${minutes / 60} h` : `${minutes} min`;
     return { dynamic: true, group: 'PC', icon: 'sleep', label: `${what} ${shown} (plugged in)`, run: () => postOr('/api/sleep', { which, value: minutes * 60 }, `${what}: ${shown}`, `${what} not changed`) };
   }
@@ -123,7 +123,7 @@ export function commands(q, { go, pages }) {
   if (/^(?:sleep|turn\s*off)\s*(?:monitors?|screens?|displays?)?$/.test(q)) {
     out.push({ dynamic: true, group: 'Monitors', icon: 'sleep', label: 'Sleep monitors',
       run: async () => {
-        toast('Putting monitors to sleep in 1s...', 'info');
+        toast('Putting monitors to sleep…', 'info');
         try { await env.api('/api/monitors/sleep', {}); closeAfterScreensOff(); } catch (e) { toast('Sleep failed', 'bad', { detail: e.message }); }
       } });
   }

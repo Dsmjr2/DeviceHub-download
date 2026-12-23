@@ -152,7 +152,7 @@ export function tempsCard(rerender, page = 'fans') {
 // then three rows of details; any note last. public/pages/fans.js draws the graphics card with it too.
 export function historyGraph(values, everyS) {
   const v = (values || []).filter((x) => x != null);
-  if (v.length < 2) return h('div', { class: 'temp-graph-wrap waiting' }, h('small', { class: 'faint' }, 'The graph fills in as it reads.'));
+  if (v.length < 2) return h('div', { class: 'temp-graph-wrap waiting' }, h('small', { class: 'faint' }, 'Collecting readings…'));
   const W = 300, H = 48, mn = Math.min(...v), mx = Math.max(...v), lo = mn - 3, hi = mx + 3;
   const x = (i) => (i / (v.length - 1)) * W, y = (t) => H - ((t - lo) / Math.max(1, hi - lo)) * H;
   const pts = v.map((t, i) => `${x(i).toFixed(1)},${y(t).toFixed(1)}`).join(' ');
@@ -270,7 +270,7 @@ const cell = (r) => {
     ? h('div', { class: 'pcc-actions' }, ...r.links.map((l) => resultLink(l, r.id)))
     : resultLink(r.link, r.id);
   return h('div', { class: 'pcc-cell' },
-    h('span', { class: `pcc-dot ${r.level}`, 'aria-label': r.level === 'warn' ? 'Look at this' : r.level === 'ok' ? 'Fine' : 'Note' }),
+    h('span', { class: `pcc-dot ${r.level}`, 'aria-label': r.level === 'warn' ? 'Needs attention' : r.level === 'ok' ? 'OK' : 'Note' }),
     h('div', { style: { flex: 1, minWidth: 0 } },
       h('div', { class: 'pcc-head-row' }, h('b', { class: 'pcc-title' }, r.title)),
       h('span', { class: 'pcc-line' }, r.line),
@@ -280,7 +280,7 @@ const cell = (r) => {
 export function okSummary(results) {
   const t = [...new Set(results.map((r) => r.title))];
   if (!t.length) return null;
-  return `${t.map((x, i) => (i ? lowerFirst(x) : x)).join(', ')}: all fine.`;
+  return `${t.map((x, i) => (i ? lowerFirst(x) : x)).join(', ')}: no problems.`;
 }
 export function splitResults(results) {
   // shown: what needs a look, notes, free space, graphics driver, CPU, and BIOS; network-jitter lives in the connection strip
@@ -321,7 +321,7 @@ export function pcCheckCard(rerender) {
       : inLevel !== 'ok' ? 'Slow internet connection'
         : 'Good connection';
   const netNote = !lat || lat.gwMs == null ? null
-    : gwLevel !== 'ok' ? 'Ping to your router is jumping.'
+    : gwLevel !== 'ok' ? 'Ping to your router is unstable.'
       : inLevel !== 'ok' ? 'The higher ping is from your provider or the game servers.'
         : null;
 

@@ -16,7 +16,7 @@ const DEMO_PAGES = [['sound', 'Sound & display', 'Sound', 'Output and input devi
 const DEMO = { ok: true, pages: DEMO_PAGES, switches: [
   { id: 'appsDark', title: 'Dark mode for apps', desc: 'Settings, File Explorer and the apps that follow Windows.', on: true },
   { id: 'windowsDark', title: 'Dark mode for Windows', desc: 'The taskbar, Start and notifications.', on: true },
-  { id: 'transparency', title: 'Transparency effects', desc: 'See-through taskbar, Start and windows. Off is a little lighter on older PCs.', on: true },
+  { id: 'transparency', title: 'Transparency effects', desc: 'Transparent taskbar, Start and windows. Turning it off can help older PCs.', on: true },
   { id: 'fileExtensions', title: 'Show file name extensions', desc: 'report.pdf instead of report, in File Explorer.', on: false },
   { id: 'hiddenFiles', title: 'Show hidden files', desc: 'Hidden files and folders such as AppData, in File Explorer.', on: false }] };
 let st = null, stAt = 0, waiting = null, note = null, busy = false, query = '', redrawNow = () => {}, gen = 0, noteAt = 0;

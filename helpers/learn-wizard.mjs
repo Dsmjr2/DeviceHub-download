@@ -1339,7 +1339,7 @@ export const deps = {
       ps: async () => {
         const r = await PS(['-File', path.join(HERE, 'learn-hid-list.ps1')]);
         const at = r.out.indexOf('{');
-        if (at < 0) throw new Error('USB list not read. Press Look again or restart DeviceHub.');
+        if (at < 0) throw new Error('USB list not read. Press Scan again or restart DeviceHub.');
         return JSON.parse(r.out.slice(at));
       },
     });
@@ -1489,7 +1489,7 @@ export async function preflight({ vid, pid, labels = [], appOpen = false, kind =
     if (m.installed || m.running) line('open', m.running, m.running ? `${m.name} is open.` : `${m.name} is not open.`, { fix: 'Open it.', action: 'open-app' });
   }
   // 4. the right device
-  if (!dev) line('device', false, `USB ${up4(vid)}:${up4(pid)} is not plugged in.`, { fix: 'Plug it into the PC, then look again.', action: 'look' });
+  if (!dev) line('device', false, `USB ${up4(vid)}:${up4(pid)} is not plugged in.`, { fix: 'Plug it into the PC, then scan again.', action: 'look' });
   else {
     const u = usageKinds(dev);
     const k = kind || deviceKind(dev);
@@ -1632,19 +1632,19 @@ export async function act(name, b = {}) {
   const { root, deps: d } = options;
   if (name === 'begin' || name === 'second') {
     const dev = listed.find((x) => x.vid === up4(b.vid) && x.pid === up4(b.pid));
-    if (!dev) return { ok: false, error: 'That device is not in the list: look again.' };
+    if (!dev) return { ok: false, error: 'That device is not in the list. Scan again.' };
     let base = null, second = null;
     if (name === 'second') {
       // the same device on its other USB id: only after a driver the wizard made is saved
       if (!lastSaved) return { ok: false, error: 'Save a driver first. Then it can be learned on its other USB id.' };
       if (dev.vid !== up4(lastSaved.def.vid)) return { ok: false, error: 'That is another maker\'s device. Pick the same device, plugged in the other way.' };
-      if (lastSaved.def.pids.map(up4).includes(dev.pid)) return { ok: false, error: 'That is the USB id it was learned on. Plug it in the other way (cable or receiver), then look again.' };
+      if (lastSaved.def.pids.map(up4).includes(dev.pid)) return { ok: false, error: 'That is the USB id it was learned on. Plug it in the other way (cable or receiver), then scan again.' };
       const vr = vendorRefusal(dev.vid);
       if (vr) return { ok: false, error: vr };
       second = { ...lastSaved, link: b.link === 'receiver' ? 'receiver' : 'cable' };
     } else if (b.capture) {
       // "A setting is missing?" on a device with a ready driver: only recordings, for Shawn (nothing saved here)
-      if (!dev.ready && !dev.driver) return { ok: false, error: 'It has no driver yet: use Learn it for me.' };
+      if (!dev.ready && !dev.driver) return { ok: false, error: 'It has no driver yet: use Learn this device.' };
       if (SHARED_CHIPS[dev.vid]) return { ok: false, error: vendorRefusal(dev.vid) };
       // 1 Nov 2026: what it learns is added to its driver too (beside it for a code driver), read-only until Turn on
       // settings; a vendor never learned (Logitech) stays recordings only
@@ -1953,7 +1953,7 @@ async function drive() {
     const r = await put(v);
     await d.sleep(DRIVE.settleMs);
     const e = await stopTake();
-    if (r.code !== 0) { failed = r.code === 4 ? `${app} offered a control DeviceHub never touches.` : `${app} did not take ${show(v)} for ${label}.`; break; }
+    if (r.code !== 0) { failed = r.code === 4 ? `${app} offered a control DeviceHub never touches.` : `${app} did not accept ${show(v)} for ${label}.`; break; }
     if (!e.ok) { failed = e.error; break; }
   }
   if (session.recording) { try { await stopTake(); } catch {} }
@@ -1963,7 +1963,7 @@ async function drive() {
     const r = await put(orig);
     const now = r.code === 0 ? valueOf(set.kind, await get()) : undefined;
     const ok = r.code === 0 && same(now, orig);
-    restore = { ok, value: orig, shown: show(orig), ...(ok ? {} : { why: `DeviceHub could not put ${label} back. It was ${show(orig)} before: set it to ${show(orig)} in ${app}.` }) };
+    restore = { ok, value: orig, shown: show(orig), ...(ok ? {} : { why: `DeviceHub could not restore ${label}. It was ${show(orig)} before: set it to ${show(orig)} in ${app}.` }) };
   }
   if (failed) return manual(failed, { restore });
   return { ok: true, driven: true, restore, range, ...summary() };

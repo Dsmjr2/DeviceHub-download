@@ -524,7 +524,7 @@ fn cds_why(code: i32) -> Option<String> {
         0 => None,
         1 => Some("Windows needs a restart for this mode".into()),
         -1 => Some("the graphics driver refused this mode".into()),
-        -2 => Some("this screen does not offer that mode".into()),
+        -2 => Some("this screen does not support that mode".into()),
         -3 => Some("Windows could not save the setting".into()),
         -4 | -5 | -6 => Some("Windows refused the request".into()),
         _ => Some(format!("Windows answered {code}")),
@@ -547,7 +547,7 @@ pub fn display_set_mode(screen: &str, width: u32, height: u32, hz: u32, persist:
         let mut dm: DEVMODEW = std::mem::zeroed();
         dm.dm_size = std::mem::size_of::<DEVMODEW>() as u16;
         if EnumDisplaySettingsExW(wscreen.as_ptr(), ENUM_CURRENT_SETTINGS, &mut dm, 0) == 0 {
-            return Err("that screen is not there now".into());
+            return Err("that screen is not connected".into());
         }
         dm.dm_pels_width = width;
         dm.dm_pels_height = height;
@@ -594,7 +594,7 @@ pub fn display_set_primary(screen: &str) -> Result<Value, String> {
             }
             all.push((dev, dm));
         }
-        let (dx, dy) = target.ok_or_else(|| "that screen is not there now".to_string())?;
+        let (dx, dy) = target.ok_or_else(|| "that screen is not connected".to_string())?;
         for (dev, mut dm) in all {
             dm.dm_position_x -= dx;
             dm.dm_position_y -= dy;
@@ -623,7 +623,7 @@ pub fn display_set_hdr(screen: &str, on: bool) -> Result<Value, String> {
             continue;
         }
         if !p.hdr_supported {
-            return Err("this screen does not offer HDR".into());
+            return Err("this screen does not support HDR".into());
         }
         let mut s = ColorState {
             header: DISPLAYCONFIG_DEVICE_INFO_HEADER {
@@ -641,5 +641,5 @@ pub fn display_set_hdr(screen: &str, on: bool) -> Result<Value, String> {
         }
         return Ok(json!(true));
     }
-    Err("that screen is not there now".into())
+    Err("that screen is not connected".into())
 }

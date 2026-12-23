@@ -69,7 +69,7 @@ export function cpuSensors({ redraw = () => {}, onDone } = {}) {
   resume(redraw, onDone);
   const st = cached();
   if (!st && !s.loading && Date.now() - s.failed > 30000) cpuSensorsStatus().then(() => redraw());
-  const v = !st && s.failed && !s.job ? { lines: ['This could not be read. Restart DeviceHub (tray icon > Quit) and look again.'], action: null } : sensorsView(st, s.job, { confirmRemove: s.confirm });
+  const v = !st && s.failed && !s.job ? { lines: ['This could not be read. Restart DeviceHub (tray icon > Quit) and check again.'], action: null } : sensorsView(st, s.job, { confirmRemove: s.confirm });
   const btn = (action, label) => {
     if (action === 'setup') return button(label, () => run('setup', redraw, onDone), { kind: 'primary small', ic: 'plus' });
     if (action === 'ask-remove') return button(label, () => { s.confirm = true; s.job = null; redraw(); }, { kind: 'ghost small' });

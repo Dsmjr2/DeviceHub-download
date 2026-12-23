@@ -32,7 +32,8 @@ ok(c?.label === 'Sleep after 2 h (plugged in)' && calls.at(-1)[1].value === 7200
 c = await run('sleep never');
 ok(c?.label === 'Sleep after Never (plugged in)' && calls.at(-1)[1].value === 0, 'sleep never');
 c = await run('screen off after 10');
-ok(c?.label === 'Screen off after 10 min (plugged in)' && calls.at(-1)[1].which === 'screenAc' && calls.at(-1)[1].value === 600, 'screen off after 10');
+ok(c?.label === 'Turn off screen after 10 min (plugged in)' && calls.at(-1)[1].which === 'screenAc' && calls.at(-1)[1].value === 600, 'screen off after 10');
+for (const say of ['turn off screen after 10', 'turn off the display 10 min']) { c = await run(say); ok(c?.label === 'Turn off screen after 10 min (plugged in)', say); }
 ok(pcCommands('sleep 7 min') === null, 'a time the list does not offer: no command');
 ok(pcCommands('sleep') === null && pcCommands('sleep monitors') === null, '"sleep" alone is still Sleep monitors (not this)');
 ok(pcCommands('gaming mode') === null && pcCommands('replay') === null, 'half a command: nothing');

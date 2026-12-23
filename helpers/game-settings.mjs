@@ -377,7 +377,7 @@ export function latestBackup(backups) {
 // registry values set again (one that did not exist is removed)
 export async function putBack(backups, { reg = realReg, running = new Set() } = {}) {
   const b = latestBackup(backups);
-  if (!b) throw new Error('nothing to put back');
+  if (!b) throw new Error('nothing to restore');
   const dir = path.join(backups, 'game-settings', b.name);
   const m = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
   const busy = m.games.filter((g) => CATALOG.find((c) => c.name === g.name)?.exes.some((x) => running.has(x)));

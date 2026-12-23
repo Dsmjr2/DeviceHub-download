@@ -35,8 +35,8 @@ export function worksReport(d, { invite = false } = {}) {
     set({ stage: 'loading', r: null, msg: '' });
     try {
       const r = await getJson(`/api/help/works?id=${encodeURIComponent(id)}`);
-      set(r.ok ? { stage: 'shown', r } : { stage: 'error', msg: r.why || 'It could not be made.' });
-    } catch (e) { set({ stage: 'error', msg: `It could not be made: ${e.message}` }); }
+      set(r.ok ? { stage: 'shown', r } : { stage: 'error', msg: r.why || 'Report not created.' });
+    } catch (e) { set({ stage: 'error', msg: `Report not created: ${e.message}` }); }
   };
   const openIt = async () => {
     try {
@@ -52,13 +52,13 @@ export function worksReport(d, { invite = false } = {}) {
     if (s.stage === 'closed' && invite) {
       return box.replaceChildren(h('div', { class: 'works-invite' },
         h('p', {}, h('b', {}, 'It works. '), 'Share it so others need no setup.'),
-        row(button('Tell others', start, { kind: 'primary small', ic: 'external' }))));
+        row(button('Share', start, { kind: 'primary small', ic: 'external' }))));
     }
     if (s.stage === 'closed') {
       return box.replaceChildren(row(button('Works on my device', start, { kind: 'ghost small', ic: 'external' }),
         null));
     }
-    if (s.stage === 'loading') return box.replaceChildren(small('Making the record…'));
+    if (s.stage === 'loading') return box.replaceChildren(small('Creating the report…'));
     if (s.stage === 'error') return box.replaceChildren(small(s.msg), row(button('Try again', start, { kind: 'ghost small' }), button('Close', close, { kind: 'ghost small' })));
     const r = s.r;
     const parts = [

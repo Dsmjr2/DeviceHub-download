@@ -86,7 +86,7 @@ export function deviceRows(summary, { live = {}, diag = {}, layouts = {}, isVia 
     const L = layouts[String(i.usb || '').toLowerCase()];
     if (isVia(i.usb, i.title) && L?.have) rows.push({ key: i.usb, title: i.title, device: true, kind: 'keyboard', status: 'needs', line: 'Restart DeviceHub to show its keys.', action: { kind: 'restart' } });
     else if (isVia(i.usb, i.title) && L?.source) rows.push({ key: i.usb, title: i.title, device: true, kind: 'keyboard', status: 'needs', line: 'Needs its layout file.', action: { kind: 'get-layout', vid, pid } });
-    else rows.push({ key: i.usb, title: i.title, device: true, status: 'needs', line: 'No driver yet. Learn it.', action: { kind: 'learn', vid, pid } });
+    else rows.push({ key: i.usb, title: i.title, device: true, status: 'needs', line: 'No driver yet. DeviceHub can learn it.', action: { kind: 'learn', vid, pid } });
   }
   for (const i of s.optional || []) {
     if (i.what === 'library-extra') rows.push({ key: `install:${i.name}`, title: i.title, kind: 'keyboard', status: 'optional', line: 'Works. A driver adds more.', ...(i.action ? { action: { kind: 'install', name: i.action.name } } : {}) });
@@ -139,7 +139,7 @@ export function soundRows(tool, eq) {
 const NO_LIGHTS = {
   smbus: { status: 'needs', line: 'Board lights (SMBus) need adding.' },
   none: { status: 'none', line: 'No lights DeviceHub can change.' },
-  usb: { status: 'needs', line: "Light not found. Close its maker's app, look again." },
+  usb: { status: 'needs', line: "Light not found. Close its maker's app, then scan again." },
 };
 // board: GET /api/board-lights (helpers/board-lights.mjs), or null when not read: with it, an SMBus board gets its own
 // row, "Board, fan and RAM lights", whose one control is Add board, fan and RAM lights (ui/board-lights.js)
@@ -184,7 +184,7 @@ export function learnRows(tool, devRows) {
 }
 
 export const countNeeds = (rows) => rows.filter((r) => r.status === 'needs').length;
-export const summaryLine = (n) => (n ? `${n} thing${n === 1 ? '' : 's'} need${n === 1 ? 's' : ''} you` : 'All set');
+export const summaryLine = (n) => (n ? `${n} item${n === 1 ? '' : 's'} need${n === 1 ? 's' : ''} attention` : 'Setup complete');
 
 // What the page shows (22 Oct 2026, docs/handoff/setup-simpler.md):
 //   needs    every row that needs the person, in the order to do them: the safe steps first, as Set it all up takes

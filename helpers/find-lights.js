@@ -101,7 +101,7 @@ function create(p) {
       const saved = writeNames(names, hidden);
       let r;
       try { r = await p.putBack(s, [test.before]); }
-      catch (e) { p.forget(); throw new Error(`Names saved, but the lights were not put back (${e.message}). Press Cancel to try again.`); }
+      catch (e) { p.forget(); throw new Error(`Names saved, but the lights were not restored (${e.message}). Press Cancel to try again.`); }
       const name = test.name;
       test = null;
       p.forget();

@@ -16,8 +16,8 @@ const page = src('public/pages/learn.js');
 const code = page.replace(/\/\/.*$/gm, '');
 
 const pick = code.slice(code.indexOf('function pickStep()'), code.indexOf('function runningCopy('));
-ok(/button\(st\.busy \? 'Starting…' : 'Learn it', \(\) => startAuto\(d\)/.test(pick), 'a device that can be learned has one Learn it button, which starts learning');
-ok(!/Choose the settings'|Learn it for me'|Test my learning setup|stepNo|nextStep|USB \$\{d\.vid\}|settings channel/.test(pick), 'no second button, checks button, step number, device-page fixes, USB id or "settings channel" on the list');
+ok(/button\(st\.busy \? 'Starting…' : 'Learn this device', \(\) => startAuto\(d\)/.test(pick), 'a device that can be learned has one Learn it button, which starts learning');
+ok(!/Choose settings manually'|Learn it for me'|Test my learning setup|stepNo|nextStep|USB \$\{d\.vid\}|settings channel/.test(pick), 'no second button, checks button, step number, device-page fixes, USB id or "settings channel" on the list');
 ok(/'Already working'/.test(pick) && /h\('a', \{ href:/.test(pick) && /A setting is missing on one of these\?/.test(pick), 'what already works: links to their pages; a missing setting is folded away');
 ok(/Other USB devices \(\$\{cannot\.length\}\): can't be learned/.test(pick) && /h\('details'/.test(pick), 'what cannot be learned is folded away');
 ok(/st\.autoStart && wanted[\s\S]{0,140}startAuto\(wanted\)/.test(pick), "Setup's Learn it for me starts at once");

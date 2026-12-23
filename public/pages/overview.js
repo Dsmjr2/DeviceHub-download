@@ -127,7 +127,7 @@ function firstRun(go, redraw) {
           return h('div', { class: 'pc-other' }, h('div', { class: 'grow' }, h('b', {}, u.name || (gd ? 'USB receiver' : `${u.brand.name} device`)), h('small', { class: 'faint' }, ` ${u.brand.shared ? u.brand.name : u.brand.name + ' · ' + u.brand.category} · USB ${u.id}`),
             gd ? h('small', { style: { display: 'block' } }, gd.line) : null),
           gd ? getHelp(`request:${u.vid}:${u.pid}`, null, { label: 'Request support', request: { vid: u.vid, pid: u.pid, name: u.name || '' }, kind: 'ghost small' })
-            : button('Learn it', async () => { await learnThis(u.vid, u.pid); go('learn'); }, { kind: 'ghost small', ic: 'plug' }),
+            : button('Learn this device', async () => { await learnThis(u.vid, u.pid); go('learn'); }, { kind: 'ghost small', ic: 'plug' }),
           button('Copy prompt', () => copyPrompt(u), { kind: 'ghost small' }));
         })) : null;
     })(),
@@ -194,7 +194,7 @@ function supportedNow(redraw, fresh) {
   const done = /^Installed/.test(arrivedNote[x.id] || '');
   return h('div', { class: 'banner info' }, icon('plug'),
     h('div', { class: 'grow' }, h('b', {}, `Your ${x.name} is supported now`),
-      h('small', {}, arrivedNote[x.id] || `You asked for it, and DeviceHub now has a driver (${x.product}${x.status === 'untested' ? ', new: not yet tried on a real one' : ''}).`)),
+      h('small', {}, arrivedNote[x.id] || `DeviceHub now has the driver you requested (${x.product}${x.status === 'untested' ? ', new: not yet tested on a real device' : ''}).`)),
     arrivedNote[x.id] === 'Installing…' ? null : h('div', { class: 'actions' }, done
       ? button('OK', () => { arrivedList = arrivedList.slice(1); redraw(); }, { kind: 'ghost small' })
       : [button('Install', install, { kind: 'primary small' }), button('Not now', notNow, { kind: 'ghost small' })]));
@@ -473,14 +473,14 @@ function quickButtons(go, redraw) {
       try { const r = await env.api('/api/gaming-mode', { on: want }); if (r?.ok === false) throw new Error(r.why || 'not done'); pcNow = { ...pcNow, gaming: r?.on ?? want }; pcAt = Date.now(); }
       catch (x) { toast(`Gaming mode not turned ${want ? 'on' : 'off'}`, 'bad', { detail: x.message }); }
       finally { busy(b, false); redraw(); }
-    }, 'Best performance, no sleep, Wi-Fi scans paused; Off puts it all back'),
-    canMute ? toggle(muted ? 'Mic muted' : 'Mute mic', muted, 'mic', () => write('headset', muteKey, !muted, { label: 'Mic (Windows)', display: muted ? 'on' : 'muted' }).catch(() => {}), 'The mic in Windows') : null,
-    (screens || []).length ? act('Screens off', 'sleep', async (e) => {
+    }, 'Best performance, no sleep, Wi-Fi scans paused. Turning it off restores your settings.'),
+    canMute ? toggle(muted ? 'Mic muted' : 'Mute mic', muted, 'mic', () => write('headset', muteKey, !muted, { label: 'Mic (Windows)', display: muted ? 'on' : 'muted' }).catch(() => {}), 'Mute or unmute the microphone in Windows') : null,
+    (screens || []).length ? act('Sleep', 'sleep', async (e) => {
       if (isDemo()) return;
       const b = e.currentTarget; busy(b, true);
-      try { await env.api('/api/monitors/sleep', {}); closeAfterScreensOff(); } catch (x) { toast('Screens not turned off', 'bad', { detail: x.message }); }
+      try { await env.api('/api/monitors/sleep', {}); closeAfterScreensOff(); } catch (x) { toast('Sleep failed', 'bad', { detail: x.message }); }
       finally { busy(b, false); }
-    }, 'Puts every monitor to sleep; move the mouse to wake them') : null,
+    }, 'Put monitors to sleep') : null,
     pcNow.recording ? act('Save replay', 'play', async (e) => {
       const b = e.currentTarget, text = b.querySelector('span'); busy(b, true);
       try { const r = await env.api('/api/replay/save', {}); if (r?.ok === false) throw new Error(r.why || 'not saved'); text.textContent = 'Saved'; setTimeout(() => { text.textContent = 'Save replay'; }, 2500); }
@@ -509,7 +509,7 @@ export default {
       h('h1', { class: 'sr-only' }, 'Overview'),
 
       isDemo() ? h('div', { class: 'banner info' }, icon('shield'), h('div', { class: 'grow' }, h('b', {}, 'Demo mode'),
-        h('small', {}, 'Pretend devices. Try anything.'))) : null,
+        h('small', {}, 'Sample devices. Nothing is changed.'))) : null,
       oneDriveBanner(redraw, fresh),
       supportedNow(redraw, fresh),
       setupCard(redraw),

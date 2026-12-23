@@ -120,7 +120,7 @@ export function createGameMode({ switches, store, procs, log = () => {}, busy = 
     const nowActive = top ? { id: top.id, name: top.name } : null;
     if (!same(wasActive, nowActive)) {
       if (nowActive) log(`${nowActive.name} started · game mode on`, 'good');
-      else if (wasActive && !Object.keys(state.before).length) log(`${wasActive.name} closed · settings put back`, 'good');
+      else if (wasActive && !Object.keys(state.before).length) log(`${wasActive.name} closed · settings restored`, 'good');
       if (nowActive || !Object.keys(state.before).length) { state.active = nowActive; save(); onChange(); }
     }
     if (!order.length && !Object.keys(state.before).length && Object.keys(state.applied).length) { state.applied = {}; save(); }
@@ -170,7 +170,7 @@ export function createGameMode({ switches, store, procs, log = () => {}, busy = 
     } catch (e) {
       fails[`back|${k}`] = (fails[`back|${k}`] || 0) + 1;
       // kept in the state file: the next DeviceHub start tries again
-      if (fails[`back|${k}`] >= maxTries) log(`Game mode: ${LABELS[k]} could not be put back (${e.message})`, 'bad');
+      if (fails[`back|${k}`] >= maxTries) log(`Game mode: ${LABELS[k]} could not be restored (${e.message})`, 'bad');
       return 'failed';
     }
   }

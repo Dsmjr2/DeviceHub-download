@@ -174,7 +174,7 @@ export function analyze(f) {
     return { findings: out, checked: ['DeviceHub server'] };
   }
   checked.push('DeviceHub itself');
-  if (f.agentDown) add(1, 'agent-down', "DeviceHub's background part is not running", 'The part that connects the devices did not answer, so none of them can connect.', 'Quit DeviceHub from its tray icon and start it again.');
+  if (f.agentDown) add(1, 'agent-down', "DeviceHub's background process is not running", 'The part that connects the devices did not answer, so none of them can connect.', 'Quit DeviceHub from its tray icon and start it again.');
   const s = f.snap || { status: 'idle', adapter: {} };
   const kind = String(s.adapter?.kind || 'device').toLowerCase();
   const title = s.adapter?.title || kind;

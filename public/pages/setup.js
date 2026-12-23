@@ -289,7 +289,7 @@ function control(r) {
     case 'turn-on': return button('Turn on settings', () => runOne(r), { kind: 'primary small', ic: 'plug', disabled: busy });
     case 'check-again': return button('Check again', () => runOne(r), { kind: 'ghost small', ic: 'search', disabled: busy });
     case 'get-layout': return button('Get layout', () => runOne(r), { kind: 'primary small', disabled: busy });
-    case 'learn': return button(a.vid ? 'Learn it for me' : 'Learn a device', async () => { if (a.vid) (await import('./learn.js')).learnThis(a.vid, a.pid, { start: true }); location.hash = '#/learn'; }, { kind: 'ghost small', ic: 'plug' });
+    case 'learn': return button(a.vid ? 'Learn this device' : 'Learn a device', async () => { if (a.vid) (await import('./learn.js')).learnThis(a.vid, a.pid, { start: true }); location.hash = '#/learn'; }, { kind: 'ghost small', ic: 'plug' });
     case 'request': return getHelp(`request:${a.vid}:${a.pid}`, null, { label: 'Request support', request: { vid: a.vid, pid: a.pid, name: a.name || '' }, kind: 'ghost small' });
     case 'works': return worksReport(devices[a.id] || { id: a.id, adapter: {} });
     case 'settings': return button(a.label || 'Open', () => runOne(r), { kind: 'ghost small', ic: 'external' });
@@ -334,7 +334,7 @@ function tile(r, live) {
   return h('button', { class: `su-tile${needs ? ' needs' : ''}${open ? ' open' : ''}`, dataset: { key: r.key }, 'aria-expanded': needs ? String(open) : null, onclick: go },
     icon(TILE_ICON[r.kind] || 'plug'),
     h('span', { class: 'su-tile-text' }, h('span', { class: 'su-tile-name' }, r.title), h('small', { class: 'su-tile-can' }, canDo(r, devInfo(r.id, live)))),
-    needs ? h('span', { class: 'su-tile-st' }, 'Needs you') : icon('check', 'ic su-tick'));
+    needs ? h('span', { class: 'su-tile-st' }, 'Not ready') : icon('check', 'ic su-tick'));
 }
 // What Setup would show, worked out the same way as the page (none of it drawn): null until its sources have answered
 function planNow() {
@@ -433,12 +433,12 @@ export default {
           h('small', {}, st.all?.busy ? 'Working…' : !can ? ''
             : apps.length ? 'Asks before closing any app.'
               : 'Runs the safe steps only.')),
-        can && !st.all?.busy && !st.ask ? button('Set it all up', () => { if (apps.length) { st.ask = true; redraw(); } else doAll(steps, devRows); }, { kind: 'primary', ic: 'check' }) : null),
+        can && !st.all?.busy && !st.ask ? button('Set up everything', () => { if (apps.length) { st.ask = true; redraw(); } else doAll(steps, devRows); }, { kind: 'primary', ic: 'check' }) : null),
       ask, lines)
       // nothing needs you: You're all set, each device with what it can do now (no button needed)
       : h('section', { class: 'panel su-status all-set su-allset' },
         h('div', { class: 'su-status-top' }, icon('check'),
-          h('div', { class: 'su-text' }, h('h2', {}, "You're all set"),
+          h('div', { class: 'su-text' }, h('h2', {}, 'Setup complete'),
             h('small', {}, plan.devices.length ? 'Open a device to change it.' : 'No devices yet.'))),
         plan.devices.length ? h('div', { class: 'su-can' }, ...plan.devices.map((r) => canTile(r, live))) : null,
         lines);

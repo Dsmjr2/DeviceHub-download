@@ -7,7 +7,7 @@ import { dropdown } from './dropdown.js';
 import { isDemo } from '../core/devices.js';
 
 const DEMO = { ok: true, ac: 1800, dc: 600, screenAc: 600, screenDc: 300, battery: true, choices: [60, 120, 180, 300, 600, 900, 1200, 1800, 2700, 3600, 7200, 10800, 18000, 0], undo: null };
-const NAMES = { ac: ['Sleep after', 'plugged in'], dc: ['Sleep after', 'on battery'], screenAc: ['Screen off after', 'plugged in'], screenDc: ['Screen off after', 'on battery'] };
+const NAMES = { ac: ['Sleep after', 'plugged in'], dc: ['Sleep after', 'on battery'], screenAc: ['Turn off screen after', 'plugged in'], screenDc: ['Turn off screen after', 'on battery'] };
 const st = { sleep: null, at: 0, busy: false, note: null, waiting: null };
 
 export function sleepLabel(s) {
@@ -81,7 +81,7 @@ function grid(redraw) {
   return h('div', { class: 'srow stack' },
     h('div', { class: 'srow-text' }, h('div', { class: 'srow-title' }, 'Screen and sleep'),
       h('div', { class: 'srow-desc' }, s.modernStandby
-        ? 'On this laptop the screen turning off also sleeps it. Set both to Never to keep it awake.'
+        ? 'On this laptop, turning off the screen also puts it to sleep. Set both to Never to keep it awake.'
         : 'The same as Windows\' plan settings.')),
     h('div', { class: 'power-grid', role: 'group', 'aria-label': 'Screen and sleep' },
       h('span'), h('div', { class: 'pg-head' }, 'On battery'), h('div', { class: 'pg-head' }, 'Plugged in'),
@@ -97,10 +97,10 @@ export function powerRows(redraw) {
   return [
     h('div', { 'data-power-rows': '', hidden: true }),
     bat ? grid(redraw) : null,
-    bat ? null : pick('ac', 'Sleep after', 'How long the PC waits, unused, before it sleeps.', redraw),
-    bat ? null : pick('screenAc', 'Screen off after', 'The screen goes dark sooner; the PC keeps running.', redraw),
+    bat ? null : pick('ac', 'Sleep after', 'Idle time before the PC sleeps.', redraw),
+    bat ? null : pick('screenAc', 'Turn off screen after', 'The PC keeps running while the screen is off.', redraw),
     s.undo ? h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px', margin: '6px 0 0' } },
-      h('span', { class: 'faint' }, `${NAMES[s.undo.which]?.[0] || 'It'} was ${sleepLabel(s.undo.value)}${bat ? ` ${NAMES[s.undo.which]?.[1]}` : ''}.`),
+      h('span', { class: 'faint' }, `${NAMES[s.undo.which]?.[0] || 'Setting'}: was ${sleepLabel(s.undo.value)}${bat ? ` ${NAMES[s.undo.which]?.[1]}` : ''}.`),
       button('Undo', () => setPower(s.undo.which, s.undo.value, redraw, true), { kind: 'ghost small', disabled: st.busy })) : null,
     st.note ? h('p', { class: 'faint', style: { margin: '6px 0 0' } }, st.note) : null,
   ].filter(Boolean);

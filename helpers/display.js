@@ -52,7 +52,7 @@ const maxHzAt = (modes, w, h) => Math.max(0, ...modes.filter(([mw, mh]) => mw ==
 function refreshFlag(s) {
   const top = maxHzAt(s.modes || [], s.width, s.height);
   if (!top || top <= s.hz + 2) return null;
-  return { text: `Running at ${s.hz} Hz; this screen does ${top} Hz.`, fix: { width: s.width, height: s.height, hz: top } };
+  return { text: `Running at ${s.hz} Hz; this screen supports ${top} Hz.`, fix: { width: s.width, height: s.height, hz: top } };
 }
 
 // one screen as the page shows it: its resolutions (largest first) and the rates at each
@@ -120,9 +120,9 @@ function create({ run = runAny, now = () => Date.now(), setTimer = setTimeout, c
     if (!p) return state();
     pending = null; clearTimer(p.timer);
     let ok = false;
-    try { ok = await putBack(p); } catch (e) { log(`display: putting ${p.name} back failed: ${e.message}`); }
-    last = ok ? { ok: true, text: why === 'timeout' ? `${p.name}: not kept, so it is back as it was.` : `${p.name}: back as it was.` }
-      : { ok: false, text: `${p.name}: could not be put back. Open Windows display settings to fix it.` };
+    try { ok = await putBack(p); } catch (e) { log(`display: restoring ${p.name} failed: ${e.message}`); }
+    last = ok ? { ok: true, text: why === 'timeout' ? `${p.name}: not kept. Previous setting restored.` : `${p.name}: previous setting restored.` }
+      : { ok: false, text: `${p.name}: could not be restored. Open Windows display settings to fix it.` };
     log(last.text);
     return state();
   }
@@ -138,7 +138,7 @@ function create({ run = runAny, now = () => Date.now(), setTimer = setTimeout, c
         const s = find(await read(), p.screen);
         if (!confirms('mode', p.value, s)) throw new Error('Windows did not keep it');
       }
-    } catch (e) { pending = p; await revert('failed'); last = { ok: false, text: `${p.name}: not kept (${e.message}), so it is back as it was.` }; return state(); }
+    } catch (e) { pending = p; await revert('failed'); last = { ok: false, text: `${p.name}: not kept (${e.message}). Previous setting restored.` }; return state(); }
     pending = null;
     last = { ok: true, text: `${p.name}: ${p.text} kept.` };
     log(last.text);
@@ -153,15 +153,15 @@ function create({ run = runAny, now = () => Date.now(), setTimer = setTimeout, c
     try {
       const list = await read();
       const s = find(list, screen);
-      if (!s) throw new Error('That screen is not there now.');
+      if (!s) throw new Error('That screen is not connected.');
       if (kind === 'mode') {
         const v = { width: Number(value?.width), height: Number(value?.height), hz: Number(value?.hz) };
-        if (!s.modes.some(([w, h, hz]) => w === v.width && h === v.height && hz === v.hz)) throw new Error('This screen does not offer that mode.');
+        if (!s.modes.some(([w, h, hz]) => w === v.width && h === v.height && hz === v.hz)) throw new Error('This screen does not support that mode.');
         if (confirms('mode', v, s)) throw new Error('It is already set that way.');
         value = v;
       } else if (kind === 'hdr') {
         value = value === true;
-        if (!s.hdr?.supported) throw new Error('This screen does not offer HDR.');
+        if (!s.hdr?.supported) throw new Error('This screen does not support HDR.');
         if (s.hdr.on === value) throw new Error('It is already set that way.');
       } else if (kind === 'primary') {
         if (s.primary) throw new Error('It is already the main screen.');
@@ -182,7 +182,7 @@ function create({ run = runAny, now = () => Date.now(), setTimer = setTimeout, c
       const after = find(await read(), screen);
       if (!confirms(kind, value, after)) {
         pending = p; await revert('failed');
-        last = { ok: false, text: `${s.name}: Windows did not take ${p.text}, so it is back as it was.` };
+        last = { ok: false, text: `${s.name}: Windows did not apply ${p.text}. Previous setting restored.` };
         return state();
       }
       // HDR never leaves a screen blank, so it is done at once (24 Oct 2026, Shawn: "hdr button is

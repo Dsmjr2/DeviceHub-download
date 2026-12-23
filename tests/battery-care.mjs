@@ -150,7 +150,7 @@ check(!JSON.parse(fs.readFileSync(file, 'utf8'))['headset:charging'], 'nothing l
   pad.battery = { percent: 60, charging: false }; maker = { app: 'G HUB' };
   reset(); await _test.tick();
   check(!writesOf().length && _test.saved()['pretend-pad:charging'], 'unplugged with the maker\'s app open: not put back yet, kept');
-  check(logs.some((l) => /Lights not put back yet: G HUB is open/.test(l)), `one line says why (${logs.join(' | ')})`);
+  check(logs.some((l) => /Lights not restored yet: G HUB is open/.test(l)), `one line says why (${logs.join(' | ')})`);
   maker = {}; order.length = 0; logs.length = 0; await _test.tick();
   check(!writesOf().length, 'not tried again at once');
   _test.forget(); await _test.tick();

@@ -192,7 +192,7 @@ fn read_power_idx(screen: bool, ac: bool) -> Result<u32, String> {
         }
     };
     if r != 0 {
-        let lbl = if screen { "Screen off after" } else { "Sleep after" };
+        let lbl = if screen { "Turn off screen after" } else { "Sleep after" };
         return Err(format!("{} could not be read ({})", lbl, r));
     }
     Ok(v)
@@ -214,7 +214,7 @@ fn write_power_idx(screen: bool, ac: bool, v: u32) -> Result<(), String> {
         return Err("Windows needs administrator rights to change this power plan".into());
     }
     if r != 0 {
-        let lbl = if screen { "Screen off after" } else { "Sleep after" };
+        let lbl = if screen { "Turn off screen after" } else { "Sleep after" };
         return Err(format!("{} could not be changed ({})", lbl, r));
     }
     // SAFETY: Win32 power management API with valid GUID/struct pointers.

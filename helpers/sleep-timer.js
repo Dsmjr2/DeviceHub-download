@@ -35,7 +35,7 @@ function runPs(args = []) {
 // the four values (3 Nov 2026: the screen's too): which -> the script's argument and its name in Activity
 const WHICH = {
   ac: { arg: '-Ac', name: 'Sleep after', where: 'plugged in' }, dc: { arg: '-Dc', name: 'Sleep after', where: 'on battery' },
-  screenAc: { arg: '-ScreenAc', name: 'Screen off after', where: 'plugged in' }, screenDc: { arg: '-ScreenDc', name: 'Screen off after', where: 'on battery' },
+  screenAc: { arg: '-ScreenAc', name: 'Turn off screen after', where: 'plugged in' }, screenDc: { arg: '-ScreenDc', name: 'Turn off screen after', where: 'on battery' },
 };
 function create(opts = {}) {
   const { run = runPs, backupDir = null, writeFile = (f, t) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t); }, log = () => {}, now = () => new Date() } = opts || {};

@@ -444,7 +444,7 @@ async function setColor(target, hexColor, zone = null) {
     if (target === 'all') chosen = before.filter((c) => usable(s, c) && !isOwn(c));
     else if (asked?.key) { const same = before.filter((c) => usable(s, c) && pageKey(c) === String(asked.key)); chosen = same.length > 1 ? same.filter((c) => c.index === Number(asked.index)) : same; }
     else chosen = before.filter((c) => usable(s, c) && c.index === Number(asked ? asked.index : target));
-    if (!chosen.length) throw new Error(target === 'all' ? 'no OpenRGB lights to set' : asked?.key ? 'that light is not where it was (OpenRGB found the lights again): press Look again' : 'no such OpenRGB device');
+    if (!chosen.length) throw new Error(target === 'all' ? 'no OpenRGB lights to set' : asked?.key ? 'that light is not where it was (OpenRGB found the lights again): press Scan again' : 'no such OpenRGB device');
     const file = backupNew(chosen);
     const want = hexColor.toLowerCase();
     // one zone (an ARGB fan header): only its lights change, the rest keep the colors read just before
@@ -486,7 +486,7 @@ async function putBack(s, entries) {
     const after = new Map((await readAll(s)).map((c) => [keyOf(c), c]));
     answer.invalidate();
     const off = done.filter((b) => { const a = after.get(b.key); return !a || a.activeMode !== b.activeMode || (b.perLed && a.colors.join() !== b.colors.join()); }).map((b) => b.name);
-    if (off.length || missing.length) throw new Error([off.length ? `not put back: ${off.join(', ')}` : null, missing.length ? `not found now: ${missing.join(', ')}` : null].filter(Boolean).join('; '));
+    if (off.length || missing.length) throw new Error([off.length ? `not restored: ${off.join(', ')}` : null, missing.length ? `not found now: ${missing.join(', ')}` : null].filter(Boolean).join('; '));
     return { done, list: [...after.values()] };
 }
 

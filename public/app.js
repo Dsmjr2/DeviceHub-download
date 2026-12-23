@@ -271,10 +271,10 @@ env.onNewDevice = (x) => {
     // a brand DeviceHub does not know (1 Nov 2026, helpers/plug-watch.mjs): no app of its own to drive, so Learn a device
     // opens with it picked, for the person to choose its settings
     toast(`New: ${x.name}`, 'info', { ms: 20000, detail: 'DeviceHub can learn its settings from its own app.',
-      action: { label: 'Learn it', run: async () => { await learnThis(x.vid, x.pid); location.hash = '#/learn'; } } });
+      action: { label: 'Learn this device', run: async () => { await learnThis(x.vid, x.pid); location.hash = '#/learn'; } } });
   } else if (x.learn) {
     toast(`New: ${x.name}`, 'info', { ms: 20000,
-      action: { label: 'Learn it for me', run: async () => { await learnThis(x.vid, x.pid, { start: true }); location.hash = '#/learn'; } } });
+      action: { label: 'Learn this device', run: async () => { await learnThis(x.vid, x.pid, { start: true }); location.hash = '#/learn'; } } });
   }
 };
 // the Setup check's background look (setupNeeds: ~7 reads) every 5 minutes, only while the window is shown

@@ -1,9 +1,8 @@
 {
-  "version": "1.93",
-  "commit": "319148db1319407cd6c47cdd79a1d1fcf4a0fd0b",
+  "version": "1.94",
+  "commit": "bbfe762f9a38c2395f2fbbdc16873514b78cc70a",
   "notes": [
-    "Black: transparent shadows instead of none",
-    "Overview readings every 5 s; mic button follows the headset",
-    "Black theme is pure black"
+    "Learn: quote the button name",
+    "Plain, standard wording across the app; Screens off is now Sleep"
   ]
 }
