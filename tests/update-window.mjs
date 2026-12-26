@@ -65,7 +65,7 @@ if (process.platform === 'win32' && fs.existsSync(path.join(process.env.WINDIR |
   // log: { before, during }: logs\server.log as it was before this start, and a line added every second while it runs
   // each scenario in its own folder, so the two slow ones (10 and 11, ~25 s and ~20 s on the launcher's own clock) run
   // beside the others (13 Nov 2026: 64 s one after another)
-  async function scenario(name, { args = [], upMs = 0, windowMs = null, wait = 4, settings = '{ "lightWindow": false }', oldRoot = false, extraEnv = {}, log: serverLog = null }) {
+  async function scenario(name, { args = [], upMs = 0, windowMs = null, wait = 4, settings = '{ "lightWindow": false }', oldRoot = false, extraEnv = {}, log: serverLog = null, clicks = 1, clickMs = 500 }) {
     const dir = path.join(base, name);
     fs.mkdirSync(dir, { recursive: true });
     fs.copyFileSync(path.join(ROOT, 'DeviceHub.vbs'), path.join(dir, 'DeviceHub.vbs'));
@@ -97,12 +97,19 @@ if (process.platform === 'win32' && fs.existsSync(path.join(process.env.WINDIR |
     const port = server.address().port;
     const log = path.join(dir, `${name}.log`);
     const env = { ...process.env, DEVICEHUB_PORT: String(port), DEVICEHUB_LAUNCH_LOG: log, DEVICEHUB_WINDOW_WAIT: String(wait), DEVICEHUB_BROWSER_RUNNING: '1', DEVICEHUB_TEST_APP_PROFILE: 'Default', ...extraEnv };
-    const p = spawn('cscript.exe', ['//nologo', '//T:60', path.join(dir, 'DeviceHub.vbs'), ...args], { env, windowsHide: true, stdio: 'pipe' });
-    let err = ''; p.stderr.on('data', (d) => { err += d; }); p.stdout.on('data', (d) => { err += d; });
-    const code = await new Promise((r) => p.on('close', r));
+    let err = '';
+    // clicks: the shortcut opened that many times, clickMs apart
+    const codes = await Promise.all(Array.from({ length: clicks }, async (_, i) => {
+      await new Promise((r) => setTimeout(r, i * clickMs));
+      const p = spawn('cscript.exe', ['//nologo', '//T:90', path.join(dir, 'DeviceHub.vbs'), ...args], { env, windowsHide: true, stdio: 'pipe' });
+      p.stderr.on('data', (d) => { err += d; }); p.stdout.on('data', (d) => { err += d; });
+      return new Promise((r) => p.on('close', r));
+    }));
+    const code = codes.find((c) => c !== 0) ?? 0;
     if (logTimer) clearInterval(logTimer);
     fs.rmSync(logFile, { force: true });
     server.close();
+    for (const n of ['opening', 'message']) fs.rmSync(path.join(process.env.TEMP || os.tmpdir(), `devicehub-${n}-${port}.lock`), { force: true });
     const lines = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split(/\r?\n/).filter(Boolean) : [];
     check(code === 0, `${name}: the launcher ended with code ${code} (${err.trim().slice(0, 300)})`);
     const opened = lines.filter((l) => /--app/.test(l));
@@ -115,6 +122,18 @@ if (process.platform === 'win32' && fs.existsSync(path.join(process.env.WINDIR |
   let d10 = 0, d11 = 0;
   const slP = scenario('slow-first-start', { upMs: 25000, windowMs: null, log: { before: '[start] Port 5577 is used by another program, so DeviceHub cannot start.\r\n', during: (n) => `[helper] still starting ${n}\r\n` } }).then((x) => { d10 = Date.now() - t10; return x; });
   const stP = scenario('start-reason', { upMs: 120000, windowMs: null, log: { during: (n) => (n === 3 ? '[start] Port 5577 is used by another program, so DeviceHub cannot start.\r\n' : `[helper] line ${n}\r\n`) } }).then((x) => { d11 = Date.now() - t10; return x; });
+
+  // 12-14 (26 Dec 2026, a PC restart): three clicks during a slow start, the log quiet after its first line
+  const quiet = (n) => (n === 1 ? 'DeviceHub on http://localhost:5577\r\n' : '');
+  const t12 = Date.now();
+  let d14 = 0;
+  const qP = scenario('restart-quiet-log', { upMs: 48000, clicks: 3, log: { during: quiet } });
+  const rP = scenario('three-clicks-failed', { upMs: 120000, clicks: 3, log: { during: (n) => (n === 3 ? '[start] Port 5577 is used by another program, so DeviceHub cannot start.\r\n' : '') } });
+  // the message still open when DeviceHub is up: the shortcut opens the window
+  const mP = scenario('click-behind-message', { upMs: 23000, clicks: 2, clickMs: 26000, extraEnv: { DEVICEHUB_TEST_MESSAGE_MS: '15000' }, log: { during: (n) => (n === 3 ? '[start] Port 5577 is used by another program, so DeviceHub cannot start.\r\n' : '') } });
+  // one crash that the keep-running loop recovers from, up at 65 s: no message
+  const oP = scenario('one-crash', { upMs: 65000, log: { during: (n) => (n === 5 ? '[launcher] server exited with code 1; restart 1 of 5\r\n' : '') } });
+  const cP = scenario('crash-loop', { upMs: 120000, log: { during: (n) => (n % 5 === 0 ? `[launcher] server exited with code 1; restart ${n / 5} of 5\r\n` : '') } }).then((x) => { d14 = Date.now() - t12; return x; });
 
   // 1. the update path: DeviceHub is starting again, the old window comes back a few seconds after it answers
   const a = await scenario('after-update', { args: ['/afterupdate'], upMs: 1500, windowMs: 4500, wait: 8 });
@@ -178,6 +197,19 @@ if (process.platform === 'win32' && fs.existsSync(path.join(process.env.WINDIR |
   // 11. this start wrote its "[start]" reason: no longer waiting past the first 20 s
   const st = await stP;
   check(st.windows === 0 && st.lines.includes('could not start') && d11 < 30000, `a "[start]" reason from this start ends the wait at ~20 s (${st.lines}, ${d11} ms)`);
+  // 12. still waiting at 48 s with a quiet log, and three clicks open one window with no message
+  const q = await qP;
+  check(q.windows === 1 && q.keep === 1 && !q.lines.includes('could not start'), `three clicks during a slow start: one window, no message (${q.lines})`);
+  // 13. a start that really failed shows one message, however many clicks
+  const r3 = await rP;
+  check(r3.windows === 0 && r3.lines.filter((l) => l === 'could not start').length === 1, `three clicks on a failed start: one message (${r3.lines})`);
+  const m = await mP;
+  check(m.windows === 1 && m.lines.filter((l) => l === 'could not start').length === 1, `the shortcut works while the message is open (${m.lines})`);
+  const oc = await oP;
+  check(oc.windows === 1 && !oc.lines.includes('could not start'), `one recovered crash: the window opens (${oc.lines})`);
+  // 14. a server that keeps crashing is reported after about a minute, not three
+  const cl = await cP;
+  check(cl.lines.includes('could not start') && d14 > 55000 && d14 < 75000, `a crash loop is reported at ~60 s (${cl.lines}, ${d14} ms)`);
 
   fs.rmSync(base, { recursive: true, force: true });
 } else console.log('update-window: not on Windows; the launcher run was skipped');

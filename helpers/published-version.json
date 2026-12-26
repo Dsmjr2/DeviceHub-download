@@ -1,8 +1,8 @@
 {
-  "version": "1.94",
-  "commit": "bbfe762f9a38c2395f2fbbdc16873514b78cc70a",
+  "version": "1.95",
+  "commit": "f4510cac361b951e56b656a5a2d60882adfb1607",
   "notes": [
-    "Learn: quote the button name",
-    "Plain, standard wording across the app; Screens off is now Sleep"
+    "Launcher: the shortcut works while the message shows",
+    "Launcher: wait out a slow start after a PC restart, and show one…"
   ]
 }

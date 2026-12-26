@@ -69,7 +69,8 @@ Function Running()
   On Error Resume Next
   Running = False
   Set x = CreateObject("MSXML2.ServerXMLHTTP.6.0")
-  x.setTimeouts 1000, 1000, 1000, 1000
+  ' 3 s for the answer (26 Dec 2026): right after a PC restart a server that is up can take over a second to reply
+  x.setTimeouts 1000, 1000, 1000, 3000
   x.Open "GET", "http://127.0.0.1:" & port & "/api/version", False
   x.Send
   If Err.Number = 0 Then
@@ -112,31 +113,32 @@ Function LogPath()
   If Not fs.FileExists(f) Then f = ""
   LogPath = f
 End Function
-' Still starting (1 Nov 2026, a new-setup audit): the log was written in the last 10 s and has no "[start]" line (the
-' reason it stopped) from this start. logStart is the log's size before this start, so only this start's lines count.
-Function StillStarting()
-  Dim f, t, s, base
+' What this start has written to the log: logStart is the log's size before it, so older lines do not count
+Function StartLines()
+  Dim f, t, base
   On Error Resume Next
-  StillStarting = False
+  StartLines = ""
   f = LogPath()
   If f = "" Then Exit Function
   base = logStart
-  ' nothing written since this start yet (antivirus holding node.exe before its first line, a review 1 Nov 2026): still
-  ' starting; once it writes, only while it keeps writing
-  If fs.GetFile(f).Size = base Then
-    StillStarting = True
-    Exit Function
-  End If
-  If DateDiff("s", fs.GetFile(f).DateLastModified, Now) > 10 Then Exit Function
   ' moved to server.old.log by the launcher loop: all of it is this start's
   If fs.GetFile(f).Size < base Then base = 0
   Set t = fs.OpenTextFile(f, 1)
   If base > 0 Then t.Skip base
-  s = ""
-  If Not t.AtEndOfStream Then s = t.ReadAll
+  If Not t.AtEndOfStream Then StartLines = vbLf & t.ReadAll
   t.Close
-  If Err.Number = 0 And InStr(vbLf & s, vbLf & "[start]") = 0 Then StillStarting = True
   Err.Clear
+End Function
+' How long to wait for this start, in seconds. A quiet log is not a failure (26 Dec 2026: after a PC restart, with
+' everything else starting too, the server took over a minute; the launcher gave up at 45 s because the log had been
+' quiet for 10 s, and DeviceHub came up by itself moments later). Only what the log says shortens the wait: a
+' "[start]" line (the reason it stopped), or a second crash (after one, the keep-running loop's new start may be fine).
+Function WaitLimit()
+  Dim s
+  s = StartLines()
+  WaitLimit = 180
+  If InStr(s, "restart 2 of 5") > 0 Then WaitLimit = 60
+  If InStr(s, vbLf & "[start]") > 0 Then WaitLimit = 20
 End Function
 
 ' Node.js: the copy shipped in runtime\ when there is one (the hand-off installer), else the one installed on the PC
@@ -151,7 +153,18 @@ If serve Then
   WScript.Quit
 End If
 
-' when this start began, and the log's size then (StillStarting above)
+' One launcher at a time (26 Dec 2026: three clicks during a slow start showed three messages). The one already waiting
+' opens the window, so a second just leaves. Windows lets go of the file when its launcher ends, however it ends.
+Function TakeLock(name)
+  On Error Resume Next
+  Set TakeLock = Nothing
+  Set TakeLock = fs.OpenTextFile(sh.ExpandEnvironmentStrings("%TEMP%") & "\devicehub-" & name & "-" & port & ".lock", 2, True)
+  If Err.Number = 70 Then WScript.Quit
+  Err.Clear
+End Function
+If Not background Then Set onlyOne = TakeLock("opening")
+
+' when this start began, and the log's size then (StartLines above)
 startedAt = Now
 logStart = 0
 If LogPath() <> "" Then logStart = fs.GetFile(LogPath()).Size
@@ -164,44 +177,37 @@ If WindowsOpen() > 0 Then
   If Activate() Then WScript.Quit
 End If
 
-' Wait for DeviceHub to answer (its first start builds its helper: a few seconds). If it does not within 20 s, say
-' why in plain words instead of opening a window onto nothing (20 Oct 2026); the reason is the last "[start]" line
-' of server.log when the server wrote one (e.g. its port taken by another program)
-' already answering (the tray icon reopening a window it closed after 5 minutes minimized, 26 Oct 2026): no wait
-' Looked for every 200 ms (18 Nov 2026, Shawn: "it should load faster"): it waited 1.2 s first and then a whole second
-' between looks, while DeviceHub answers in about 0.2 s; a refused look returns at once, so this costs nothing
-For i = 1 To 100
-  If Running() Then Exit For
-  WScript.Sleep 200
-Next
-' A brand-new PC's antivirus scans node.exe on its first run, which can take longer (1 Nov 2026, a new-setup audit):
-' while the server is still writing its log with no "[start]" line from this start, keep waiting, up to 60 s in all
-Do While DateDiff("s", startedAt, Now) < 60
-  If Running() Then Exit Do
-  If Not StillStarting() Then Exit Do
-  WScript.Sleep 1000
-Loop
-If Not Running() Then
-  reason = "It did not start within " & DateDiff("s", startedAt, Now) & " seconds."
-  ' logs\server.log (27 Oct 2026); beside the app on a version from before that
-  logFile = dir & "\logs\server.log"
-  If Not fs.FileExists(logFile) Then logFile = dir & "\server.log"
-  ' only this start's lines: a log written in the last minute
-  If Not fs.FileExists(logFile) Then logFile = ""
-  If logFile <> "" Then If DateDiff("s", fs.GetFile(logFile).DateLastModified, Now) > 60 Then logFile = ""
-  If logFile <> "" Then
-    Set lf = fs.OpenTextFile(logFile, 1)
-    Do While Not lf.AtEndOfStream
-      ln = lf.ReadLine
-      If InStr(ln, "[start]") = 1 Then reason = Mid(ln, 9)
-    Loop
-    lf.Close
+' Wait for DeviceHub to answer, up to WaitLimit above. If it does not, say why in plain words instead of opening a
+' window onto nothing (20 Oct 2026); the reason is this start's last "[start]" line in server.log when the server wrote
+' one (e.g. its port taken by another program).
+' Already answering (the tray icon reopening a window it closed after 5 minutes minimized, 26 Oct 2026): no wait.
+' Looked for every 200 ms (18 Nov 2026, Shawn: "it should load faster"), every second after the first 20 s
+up = Running()
+Do While Not up
+  waited = DateDiff("s", startedAt, Now)
+  If waited >= 20 Then
+    If waited >= WaitLimit() Then Exit Do
+    WScript.Sleep 1000
+  Else
+    WScript.Sleep 200
   End If
+  up = Running()
+Loop
+If Not up Then
+  reason = "It did not start within " & DateDiff("s", startedAt, Now) & " seconds."
+  For Each ln In Split(Replace(StartLines(), vbCr, ""), vbLf)
+    If InStr(ln, "[start]") = 1 Then reason = Mid(ln, 9)
+  Next
+  ' one message at a time, but the shortcut works again while it shows (DeviceHub may have come up since)
+  Set oneMessage = TakeLock("message")
+  Set onlyOne = Nothing
   If launchLog <> "" Then
     Launch "could not start", 0
+    ' a test can keep the "message" open this long
+    If penv("DEVICEHUB_TEST_MESSAGE_MS") <> "" Then WScript.Sleep CLng(penv("DEVICEHUB_TEST_MESSAGE_MS"))
     WScript.Quit
   End If
-  MsgBox "DeviceHub could not start." & vbCrLf & vbCrLf & reason & vbCrLf & vbCrLf & "Details: " & dir & "\logs\server.log", vbExclamation, "DeviceHub"
+  MsgBox "DeviceHub could not start." & vbCrLf & vbCrLf & reason & vbCrLf & vbCrLf & "Details: " & dir & "\logs\server.log", vbExclamation + vbSystemModal, "DeviceHub"
   WScript.Quit
 End If
 ' Just updated: the window that was open reloads itself once DeviceHub answers again, and its live stream (counted by
