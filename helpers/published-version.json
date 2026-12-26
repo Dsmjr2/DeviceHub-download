@@ -1,7 +1,8 @@
 {
   "version": "1.95",
-  "commit": "f4510cac361b951e56b656a5a2d60882adfb1607",
+  "commit": "5fcee1342990bb066d29be183eeb87bcf4333c83",
   "notes": [
+    "Publish: build the Rust helper outside the temp folder",
     "Launcher: the shortcut works while the message shows",
     "Launcher: wait out a slow start after a PC restart, and show one…"
   ]

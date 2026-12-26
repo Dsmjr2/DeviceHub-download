@@ -4,7 +4,6 @@
 //   helpers/make-installer.ps1) builds in a target folder of its own, so the helper this PC is running is never
 //   replaced, and puts DeviceHubHelper.exe and its stamp (rust-helper-sources.sha256) in <dir>
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -28,7 +27,9 @@ if (outAt > 0 && !process.argv[outAt + 1]) throw new Error('--out needs a folder
 const before = rustSources.sourcesHash(__dirname);   // taken before the build (a pull during it must not be stamped as built)
 let target = null;
 if (out) {
-  target = path.join(os.tmpdir(), `DeviceHub-rust-target`);   // kept between publishes: a rebuild takes seconds, not minutes
+  // kept between publishes: a rebuild takes seconds, not minutes. Not in %TEMP% (26 Dec 2026): Windows' cleanup deleted
+  // half of it there, and every publish then stopped at a missing generated file
+  target = path.join(__dirname, 'native-rs', 'target', 'publish');
   env.CARGO_TARGET_DIR = target;
 }
 execFileSync('cargo', ['build', '--release', '--locked', '--manifest-path', manifest], {
