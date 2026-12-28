@@ -34,6 +34,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const require = createRequire(import.meta.url);
+const { launcherAt } = require('./log-time.js');   // when a [launcher] line was written, in any region
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.DEVICEHUB_PORT) || 5577;
 
@@ -87,14 +88,14 @@ export function parseLog(text, now = Date.now()) {
   lines.forEach((l, i) => {
     let m;
     if ((m = /^\[launcher\] (.+?) server exited with code (-?\d+)/.exec(l))) {
-      const at = new Date(m[1]).getTime(), code = Number(m[2]);
+      const at = launcherAt(lines, i, m[1]), code = Number(m[2]);
       // not a crash (the same rule as Settings > Health and the problem reports, helpers/auto-report.mjs crashBefore):
       // -1 a stop from outside, Windows shutting down or signing out (closedByWindows), code 1 with no crash line before it
       const outside = code === -1 || closedByWindows(code) || (code === 1 && !crashLineIn(lines, -1, i));
       if (!outside && Number.isFinite(at) && now - at < 24 * 3600e3) out.crashes.push({ at, code });
     }
     if ((m = /^\[launcher\] (.+?) the new version stopped with code (-?\d+)/.exec(l))) {
-      const at = new Date(m[1]).getTime();
+      const at = launcherAt(lines, i, m[1]);
       if (Number.isFinite(at) && now - at < 7 * 24 * 3600e3) out.rollback = { at, code: Number(m[2]) };
     }
     if (i < runStart) return;

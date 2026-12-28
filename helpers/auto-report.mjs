@@ -120,7 +120,9 @@ export function installId() {
   const s = settings();
   if (typeof s.reportInstall === 'string' && /^[a-f0-9]{32}$/.test(s.reportInstall)) return s.reportInstall;
   const id = crypto.randomBytes(16).toString('hex');
-  writeJson(file('settings.json'), { ...settings(), reportInstall: id });
+  // a settings file that is there but could not be read is left alone (27 Dec 2026: it was replaced by the id alone, and
+  // every setting was gone); this report then goes with an id of its own
+  try { writeJson(file('settings.json'), { ...require('./safe-write.js').readJsonForWrite(file('settings.json'), {}), reportInstall: id }); } catch {}
   return id;
 }
 

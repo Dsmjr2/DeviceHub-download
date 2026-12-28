@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIR = path.join(ROOT, 'setups'), BACKUPS = path.join(ROOT, 'backups'), PROFILES = path.join(ROOT, 'data', 'profiles.json');   // helpers/data-dir.js
-const WEEK = 7 * 24 * 3600 * 1000, KEEP = 6, IDS = ['mouse', 'headset', 'keyboard'];
+const WEEK = 7 * 24 * 3600 * 1000, KEEP = 6;
 
 export function list() {
   if (!fs.existsSync(DIR)) return [];
@@ -23,8 +23,10 @@ export function read(name) {
   return JSON.parse(fs.readFileSync(path.join(DIR, name), 'utf8'));
 }
 const newestBackup = (id) => {
-  const f = fs.readdirSync(BACKUPS).filter((x) => x.startsWith(`${id}-`) && x.endsWith('.json')).map((x) => ({ x, t: fs.statSync(path.join(BACKUPS, x)).mtimeMs })).sort((a, b) => b.t - a.t)[0];
-  return f ? JSON.parse(fs.readFileSync(path.join(BACKUPS, f.x), 'utf8')) : null;
+  const files = fs.readdirSync(BACKUPS).filter((x) => x.startsWith(`${id}-`) && x.endsWith('.json')).map((x) => ({ x, t: fs.statSync(path.join(BACKUPS, x)).mtimeMs })).sort((a, b) => b.t - a.t);
+  // "mouse-..." also matches an added device named mouse-something: the copy says whose it is
+  for (const f of files) { try { const b = JSON.parse(fs.readFileSync(path.join(BACKUPS, f.x), 'utf8')); if (!b.device || b.device === id) return b; } catch {} }
+  return null;
 };
 
 // core: public/core/devices.js as the agent runs it
@@ -33,7 +35,7 @@ export async function saveIfDue(core, log, { force = false } = {}) {
   if (!force && last && Date.now() - new Date(last.at).getTime() < WEEK) return null;
   const out = { kind: 'devicehub-setup', version: 1, savedAt: new Date().toISOString(), weekly: true, devices: {}, profiles: [] };
   const fromBackup = [];
-  for (const id of IDS) {
+  for (const id of Object.keys(core.devices)) {   // added devices too (27 Dec 2026)
     const d = core.devices[id];
     try {
       if (d && d.status === 'connected') {

@@ -22,7 +22,8 @@ const UAC_WAIT_MS = 2 * 60 * 1000;
 const ACTION = "turn off Corsair's old sound effects";
 
 // the outer, ordinary PowerShell: Start-Process -Verb RunAs shows Windows' own prompt and waits for the script
-const ELEVATE = "try { $p = Start-Process -FilePath powershell.exe -Verb RunAs -WindowStyle Hidden -PassThru -Wait -ErrorAction Stop -ArgumentList @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',('\"' + $env:DH_SCRIPT + '\"'),'-Guids',$env:DH_GUIDS,'-Backups',('\"' + $env:DH_BACKUPS + '\"'),'-Result',('\"' + $env:DH_RESULT + '\"'),'-Started',('\"' + $env:DH_STARTED + '\"'),'-Cancel',('\"' + $env:DH_CANCEL + '\"')); \"exit|$($p.ExitCode)\" } catch { \"error|$($_.Exception.Message)\" }";
+const { PS_ERROR, declined, plain } = require('./uac-declined.js');
+const ELEVATE = "try { $p = Start-Process -FilePath powershell.exe -Verb RunAs -WindowStyle Hidden -PassThru -Wait -ErrorAction Stop -ArgumentList @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',('\"' + $env:DH_SCRIPT + '\"'),'-Guids',$env:DH_GUIDS,'-Backups',('\"' + $env:DH_BACKUPS + '\"'),'-Result',('\"' + $env:DH_RESULT + '\"'),'-Started',('\"' + $env:DH_STARTED + '\"'),'-Cancel',('\"' + $env:DH_CANCEL + '\"')); \"exit|$($p.ExitCode)\" } catch { " + PS_ERROR + " }";
 
 // ---- the parts that touch Windows, swappable for tests (tests/corsair-apo.mjs) ----
 const deps = {
@@ -39,7 +40,7 @@ const deps = {
   elevate: (env, signal) => new Promise((resolve) => execFile('powershell.exe', ['-NoProfile', '-Command', ELEVATE], { windowsHide: true, timeout: 5 * 60 * 1000, signal, env: { ...process.env, ...env } }, (err, out) => {
     const [kind, ...rest] = String(out || '').trim().split('|'), msg = rest.join('|');
     if (kind === 'exit') resolve({ code: Number(msg) });
-    else resolve({ error: msg || err?.message || 'Windows did not start it', declined: /cancel/i.test(msg) });
+    else resolve({ error: plain(msg) || err?.message || 'Windows did not start it', declined: declined(msg) });
   })),
   record: (e) => import('./uac.mjs').then((u) => u.record({ area: 'sound', action: ACTION, ...e })).catch(() => {}),
   uacWaitMs: UAC_WAIT_MS,

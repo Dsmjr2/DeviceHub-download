@@ -39,6 +39,8 @@ async function start(redraw) {
     s.getTracks().forEach((t) => t.stop());
     if (!hs) throw new Error(`no ${other || 'HS80'} microphone in Windows (is the headset on?)`);
     stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: hs.deviceId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    // the page was left while Windows opened the mic: it is closed again at once (27 Dec 2026)
+    if (location.hash !== '#/headset') { stream.getTracks().forEach((t) => t.stop()); stream = null; starting = false; return; }
     ui.label = hs.label;
   } catch (e) { starting = false; ui.error = e.name === 'NotAllowedError' ? 'Mic blocked. Allow it in site settings.' : e.message; redraw(); return; }
   starting = false;

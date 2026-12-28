@@ -56,6 +56,7 @@ const VENDOR_URLS = {
   epomakerFirmware: 'https://epomaker.com/blogs/firmware/epomaker-p75-firmware',
 };
 
+const { launcherAt } = require('./helpers/log-time');
 let corsair = null;
 const icueEq = require('./helpers/icue-eq');
 // Windows' sound devices for Equalizer APO's Device lines: the headset's outputs and mic (both connections) and every
@@ -160,6 +161,7 @@ function send(res, code, body, type = 'application/json') {
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let data = '', settled = false;
+    req.setEncoding('utf8');   // a letter split between two chunks stays whole (27 Dec 2026)
     // a body cut off (the window closed mid-save) settles too (31 Oct 2026: the EQ save's busy flag stayed set for good)
     const bad = (msg, status) => { if (settled) return; settled = true; reject(Object.assign(new Error(msg), { status })); };
     // too large: the rest is read and dropped (not kept), so the 413 reaches the window as "too large" (13 Nov 2026 bug
@@ -420,7 +422,8 @@ async function api(req, res, url) {
         const p = logFile(f, ROOT);
         if (!fs.existsSync(p)) continue;
         let crashLine = false;
-        for (const l of fs.readFileSync(p, 'utf8').split('\n')) {
+        const lines = fs.readFileSync(p, 'utf8').split(/\r?\n/);
+        for (const [i, l] of lines.entries()) {
           if (/^\[crash\]|^\s+at .+:\d+:\d+\)?\s*$|^\w*Error\b/.test(l)) crashLine = true;   // auto-report.mjs CRASH_LINE
           const mm = /^\[launcher\] (.+?) server exited/.exec(l);
           // code 1 without a "[crash]" line or stack from that run is a stop from outside (End task, taskkill /F): not a crash
@@ -429,7 +432,7 @@ async function api(req, res, url) {
           // code -1 is a process stopped from outside (a restart), not a crash; nor is Windows closing DeviceHub at
           // sign-out, shutdown or a closed console (1073807364 = 0x40010004, -1073741510 = 0xC000013A, -1073741205 = 0xC000026B; auto-report.mjs)
           if (mm && !/exited with code (-1|1073807364|-1073741510|3221225786|-1073741205|3221226091);/.test(l)) {
-            const at = new Date(mm[1]).getTime();
+            const at = launcherAt(lines, i, mm[1]);
             if (at > since) crashes++;
             if (Number.isFinite(at) && (!lastCrashAt || at > lastCrashAt)) lastCrashAt = at;   // for "stable for" (Settings > Health)
           }
@@ -614,8 +617,8 @@ async function api(req, res, url) {
     if (req.method === 'POST') {
       // A POST changes only the keys it names, and only known keys with the right type (window and tray both write here).
       // setupSeen: the window opened once on this PC, so it no longer opens Setup by itself (public/core/first-run.js).
-      const cur = readJsonFile(SETTINGS, {});
       const b = await readBody(req);
+      const cur = readJsonFile(SETTINGS, {});   // after the body: two saves at once each keep the other's change
       for (const [k, type] of Object.entries({ autoSwitch: 'boolean', defaultProfile: 'string', artStyle: 'string', themeAccent: 'string', themeBg: 'string', ankerGuard: 'boolean', batterySaver: 'boolean', settingsSync: 'boolean', lightWindow: 'boolean', batteryCare: 'boolean', oneDriveCopy: 'boolean', autoReport: 'boolean', shareDrivers: 'boolean', setupSeen: 'boolean', wifiPauseGaming: 'boolean', closeWhenMinimized: 'boolean', headsetSoundSwitch: 'boolean', autoSwitchActive: 'string' }))if (typeof b[k] === type) cur[k] = type === 'string' ? b[k].slice(0, 100) : b[k];
       // the theme (Settings > Appearance): an accent color as #rrggbb and one of the backdrops
       if (cur.themeAccent && !/^#[0-9a-f]{6}$/i.test(cur.themeAccent)) delete cur.themeAccent;
@@ -696,7 +699,7 @@ async function api(req, res, url) {
       const b = await readBody(req).catch(() => ({}));
       if (typeof b?.auto === 'boolean') return send(res, 200, g.setAuto(b.auto));   // "Turn on by itself while a game runs"
       return send(res, 200, b?.on ? await g.on() : await g.off());
-    } catch (e) { return send(res, e.code || 500, { ok: false, why: e.message }); }
+    } catch (e) { return send(res, Number.isInteger(e.code) ? e.code : 500, { ok: false, why: e.message }); }
   }
   // Instant replay (helpers/replay.mjs): OBS's replay buffer while a game runs; its switch and length on the PC page
   if (url.pathname.startsWith('/api/replay')) {
@@ -717,7 +720,7 @@ async function api(req, res, url) {
         return send(res, 200, { ok: true });
       }
       return send(res, 404, { ok: false, why: 'no such replay action' });
-    } catch (e) { return send(res, e.code || 500, { ok: false, why: e.message }); }
+    } catch (e) { return send(res, Number.isInteger(e.code) ? e.code : 500, { ok: false, why: e.message }); }
   }
   // the active power plan's "Sleep after", plugged in and on battery (helpers/sleep-timer.js): read, and changed on the
   // person's pick on the Laptop page, backed up, read back, with Undo
@@ -730,7 +733,7 @@ async function api(req, res, url) {
       if (url.pathname === '/api/sleep/undo') return send(res, 200, await sleepTimer.revert());
       const b = await readBody(req).catch(() => ({}));
       return send(res, 200, await sleepTimer.change(String(b?.which || ''), Number(b?.value)));
-    } catch (e) { return send(res, e.code || 500, { ok: false, why: e.message }); }
+    } catch (e) { return send(res, Number.isInteger(e.code) ? e.code : 500, { ok: false, why: e.message }); }
   }
   // a maker's app's saved setups (helpers/maker-profiles.mjs): G HUB's mouse setups, read from a copy, read-only
   if (url.pathname === '/api/maker-profiles' && req.method === 'GET') {
@@ -1387,6 +1390,7 @@ http.createServer(async (req, res) => {
   throw e;
 }).listen(PORT, '127.0.0.1', async () => {
   console.log(`DeviceHub on http://localhost:${PORT}`);
+  console.log(`[start] ${new Date().toISOString()}`);   // when, the same in every region (helpers/log-time.js)
   // a save cut off by a crash leaves a temporary file beside the whole old one: tidy those away
   for (const d of [ROOT, path.join(ROOT, 'data'), BACKUPS, path.join(ROOT, 'setups')]) require('./helpers/safe-write').cleanLeftovers(d);
   // an update's download folder (self-update.js, 170-250 MB each) once it is a day old: nothing else removes it (31 Oct 2026)
@@ -1616,8 +1620,9 @@ let replay = null;
 async function replayCtl() {
   if (replay) return replay;
   const m = await import('./helpers/replay.mjs');
-  const file = dataFile('replay.json', ROOT);
-  replay = m.createReplay({ root: ROOT, settings: () => ({ ...m.DEFAULTS, ...readJsonFile(file, {}) }), saveSettings: (s) => writeAtomic(file, JSON.stringify(s, null, 1)),
+  const file = dataFile('replay.json', ROOT), obsFile = dataFile('replay-obs.json', ROOT);
+  replay = m.createReplay({ root: ROOT,
+    mark: { read: () => readJsonFile(obsFile, null), write: (o) => { if (o) writeAtomic(obsFile, JSON.stringify(o)); else fs.rmSync(obsFile, { force: true }); } }, settings: () => ({ ...m.DEFAULTS, ...readJsonFile(file, {}) }), saveSettings: (s) => writeAtomic(file, JSON.stringify(s, null, 1)),
     log: (text, kind) => serverLog({ kind: kind === 'bad' ? 'bad' : kind === 'info' ? 'info' : 'good', text }) });
   return replay;
 }

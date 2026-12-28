@@ -132,6 +132,41 @@ try {
   const v = await nowValues({ core, api, notifications: notif });
   check(v.dpi === 800 && v.polling === 4000 && v.lights === '#ff0000' && v.eq === 'game' && v.screens.length === 1 && v.quiet === false, `nowValues shape (${JSON.stringify(v)})`);
 
+  // the engine with these real switches: a device away when the game closes, and two games on different screens or stages
+  {
+    const { createGameMode } = await import('../helpers/game-mode.mjs');
+    const mk = (games) => { let state = null; const run = { list: [] }, log = []; return { run, log, state: () => state, gm: createGameMode({ switches: sw, store: { games: () => games, state: () => state, save: (s) => { state = JSON.parse(JSON.stringify(s)); }, backup() {} }, procs: async () => run.list, log: (t) => log.push(t) }) }; };
+    const g = (id, setup) => ({ id, name: `Game ${id}`, exes: [`${id}.exe`], setup });
+    const H = core.devices.headset, K = core.devices.keyboard;
+    H.values.led = '#0000ff'; Object.assign(K.values, { hue: 10, saturation: 200, brightness: 150 });
+    let w = mk([g('a', { lights: '#ff0000' })]);
+    w.run.list = ['a.exe']; await w.gm.tick();
+    check(H.values.led === '#ff0000' && K.values.hue === 0, 'the game color is on');
+    H.status = 'asleep'; w.run.list = []; await w.gm.tick();
+    check(K.values.hue === 10 && w.gm.status().restoring && !w.log.some((x) => /restored/.test(x)), 'headset off: the keyboard goes back, the headset waits, nothing called restored');
+    await w.gm.tick(); H.status = 'connected'; await w.gm.tick(); await w.gm.tick();
+    check(H.values.led === '#0000ff' && !w.gm.status().restoring && w.log.some((x) => /restored/.test(x)), `headset back on: its own color is back (${H.values.led})`);
+    // the same game again before the headset came back: both lights still end as they were
+    w.run.list = ['a.exe']; await w.gm.tick(); H.status = 'asleep'; w.run.list = []; await w.gm.tick();
+    w.run.list = ['a.exe']; await w.gm.tick(); check(K.values.hue === 0, 'started again: the keyboard takes the color');
+    H.status = 'connected'; w.run.list = []; await w.gm.tick(); await w.gm.tick();
+    check(H.values.led === '#0000ff' && K.values.hue === 10, 'and both go back at the end');
+
+    api.s.screens = [{ id: 'S1', screen: 1, name: 'AGON', hdr: { supported: true, on: false } }, { id: 'S2', screen: 2, name: 'Acer', hdr: { supported: true, on: false } }];
+    const hdr = () => api.s.screens.map((x) => x.hdr.on).join();
+    w = mk([g('a', { hdr: { id: 'S1', screen: 'D1', on: true } }), g('b', { hdr: { id: 'S2', screen: 'D2', on: true } })]);
+    w.run.list = ['a.exe']; await w.gm.tick(); check(hdr() === 'true,false', 'the first game: HDR on its screen');
+    w.run.list = ['a.exe', 'b.exe']; await w.gm.tick(); check(hdr() === 'false,true', `the second game: HDR on the other, the first put back (${hdr()})`);
+    w.run.list = ['a.exe']; await w.gm.tick(); check(hdr() === 'true,false', 'it closes: the first game has its screen again');
+    w.run.list = []; await w.gm.tick(); await w.gm.tick(); check(hdr() === 'false,false', `both closed: HDR as it was (${hdr()})`);
+
+    const m = core.devices.mouse.values; Object.assign(m, { dpiStage: 1, dpi0: 800, dpi1: 1600 });
+    w = mk([g('a', { dpi: 400 }), g('b', { dpi: 3200 })]);
+    w.run.list = ['a.exe']; await w.gm.tick(); m.dpiStage = 2;
+    w.run.list = ['a.exe', 'b.exe']; await w.gm.tick(); w.run.list = []; await w.gm.tick(); await w.gm.tick();
+    check(m.dpi0 === 800 && m.dpi1 === 1600, `another DPI stage mid-game: both stages as they were (${m.dpi0}, ${m.dpi1})`);
+  }
+
   // the engine: starts with no games set up and changes nothing
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dh-gml-'));
   writes.length = 0;

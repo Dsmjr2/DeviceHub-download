@@ -181,7 +181,7 @@ function eqCard(redraw) {
   const targets = APO() ? [{ value: 'headset', label: 'Headset' }, ...(ui.eq.speakers || []).map((sp) => ({ value: sp.guid, label: sp.name }))] : [];
   if (!targets.some((t) => t.value === ui.target)) ui.target = 'headset';
   const pick = targets.length > 1 ? segmented({ value: ui.target, options: targets, compact: true, onCommit: async (v) => { ui.target = v; rerender(); } }) : null;
-  if (ui.target !== 'headset') return card([...head, h('span', { class: 'spacer' }), pick], speakerSection(ui.target, rerender, ui.eq));
+  if (ui.target !== 'headset') return card([...head, h('span', { class: 'spacer' }), pick], speakerSection(ui.target, rerender, ui.eq, (r) => { ui.eq = r; ui.at = Date.now(); }));
   return card([...head, h('span', { class: 'spacer' }), pick],
     // in the card, not beside its title (3 Nov 2026, Shawn: no labels around titles)
     APO() || ui.eq.icueRunning ? null : h('p', { class: 'faint', style: { margin: '0 0 8px' } }, 'Open iCUE to use this equalizer.'),
@@ -293,7 +293,7 @@ export function soundTools() {
     row('Loudness boost', 'Fuller sound when quiet.',
       toggle({ value: x.loudness, label: 'Loudness boost', onCommit: (on) => mustExtras({ loudness: on }) })),
     row('Balance', 'Louder left or right.',
-      slider({ value: x.balance, min: -12, max: 12, step: 0.5, format: balanceText, live: isDemo() ? null : (v) => env.api('/api/eq/extras', { balance: v }).catch(() => {}), onCommit: (v) => setExtras({ balance: v }) })),
+      slider({ value: x.balance, min: -12, max: 12, step: 0.5, format: balanceText, live: isDemo() ? null : (v) => env.api('/api/eq/extras', { balance: v }).catch(() => {}), onCommit: (v) => mustExtras({ balance: v }) })),
     h('h3', { class: 'eq-sub' }, 'Mic'),
     ui.eq.micFound ? null : h('p', { class: 'faint', style: { margin: '0 0 6px' } }, 'Headset mic not connected.'),
     row('Cut rumble', 'Removes hum and bumps.',

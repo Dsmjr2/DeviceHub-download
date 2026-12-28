@@ -33,6 +33,10 @@ let conn = 'receiver';
 const one = (cmd, ms = 1500) => (host ? host.one(cmd, ms) : Promise.resolve('GONE'));
 let lastTimedOut = false;
 let silentAt = 0;  // when the headset last left a question unanswered (0 = it answers)
+// when it stopped answering (0 = it answers): the first answer after 10 s or more of silence is the headset switched on
+// again, while its receiver stayed plugged in (27 Dec 2026; helpers/agent.mjs moves the sound to it)
+let silentSince = 0, onBack = () => {};
+const BACK_MS = 10000;   // from the first unanswered question to the last: one lost reply is not a switch-off (on battery the next question is 15 s later)
 
 // While the headset is on the receiver, a cable connection waits ready (already loaded), asking every second
 // whether the headset has appeared on the cable; the moment it has, it takes over, so the headset's own white
@@ -82,7 +86,12 @@ const icueTasklist = () => new Promise((resolve) => execFile('tasklist', ['/FI',
 async function get(id) {
   const r = await one(`GET ${id.toString(16)}`);
   lastTimedOut = r === 'TIMEOUT' || r === 'NONE';  // no reply (the helper waits 400 ms) or none in time: silent
-  if (lastTimedOut) silentAt = Date.now(); else if (r !== 'GONE') silentAt = 0;
+  if (lastTimedOut) { silentAt = Date.now(); silentSince ||= silentAt; }
+  else if (r !== 'GONE') {
+    const off = silentSince ? silentAt - silentSince : 0;
+    silentAt = silentSince = 0;
+    if (off >= BACK_MS) setTimeout(() => { try { onBack(off); } catch {} }, 0);
+  }
   if (r === 'GONE') throw Object.assign(new Error('the HS80 receiver was unplugged'), { gone: true });
   if (r === 'NONE' || r === 'TIMEOUT') return null;
   const b = r.split(' ').map((x) => parseInt(x, 16));
@@ -109,6 +118,9 @@ async function reopen() { stopLights(); stopHost(); return open(); }
 
 async function read() {
   const out = {};
+  // iCUE was open for a moment and is closed again, and this connection lived through it: the lights and the cable look
+  // start again (27 Dec 2026: they stayed stopped, so the headset kept its own white light until a reconnect)
+  if (host && !lights.timer && !(await icueRunning()) && host) { startLights(); startStandby(); }
   // the headset left a question unanswered under 3 s ago: it is off or asleep; say so without asking again
   if (silentAt && Date.now() - silentAt < 3000) return Object.fromEntries(Object.keys(PROPS).map((k) => [k, null]));
   // the battery first: no answer means the headset is off or asleep, and the rest would only wait too
@@ -210,7 +222,7 @@ function startLights() {
   lights.ticks = 0; lights.lastSent = null;   // a fresh start sends the lights at once
   lights.timer = setInterval(() => { lightTick().catch(() => {}); }, 500);
 }
-function stopLights() { clearInterval(lights.timer); lights.timer = null; }
+function stopLights() { clearInterval(lights.timer); lights.timer = null; silentSince = 0; }
 // A mic flip shows at once instead of on the next tick.
 // (22 Oct 2026, listened to read-only: the HS80 sends no notice when a charger is plugged in or out; charging is told
 // from its battery voltage instead, public/devices/headset-adapter.js chargerLifted)
@@ -239,4 +251,4 @@ function close() { stopLights(); stopStandby(); stopHost(); }
 
 // for the light-interval test (tests that the headset keeps DeviceHub's lights with fewer messages)
 function setLightEvery(n) { if (Number.isInteger(n) && n >= 1 && n <= 40) lights.lightEvery = n; return { lightEvery: lights.lightEvery, modeDrops: lights.modeDrops }; }
-module.exports = { lookForCable, setLightEvery, useWindowsEvents, lightSettings: () => ({ ...lights.settings }), setLightSettings, preview, setLog: (fn) => { log = fn; }, open, reopen, connection: () => conn, read, close, icueRunning, setLogo, set, lastFirmware, lights: () => ({ ...lights, timer: !!lights.timer }) };
+module.exports = { onBack: (fn) => { onBack = fn; }, lookForCable, setLightEvery, useWindowsEvents, lightSettings: () => ({ ...lights.settings }), setLightSettings, preview, setLog: (fn) => { log = fn; }, open, reopen, connection: () => conn, read, close, icueRunning, setLogo, set, lastFirmware, lights: () => ({ ...lights, timer: !!lights.timer }) };

@@ -21,6 +21,7 @@ const path = require('path');
 const FILE = require('./data-dir').dataFile('mouse-level.json');
 const DEFAULT_RATE = 1.2;          // % per minute until a charge is measured (19 Oct 2026: 30% -> 65% in ~31 min = 1.13-1.26)
 const SETTLE_MAX_MS = 30 * 60000;
+const GAP_MS = 10 * 60000;
 
 let s = load();
 function load() { try { return JSON.parse(fs.readFileSync(FILE, 'utf8').replace(/^﻿/, '')); } catch { return { level: null, mode: 'battery', rates: [] }; } }
@@ -43,6 +44,9 @@ function filter(b, now = Date.now()) {
 
   if (b.charging) {
     if (s.mode !== 'charging') { s.anchor = s.level; s.since = now; s.mode = 'charging'; }
+    // no reading for over 10 minutes (the PC was off or asleep, maybe with its USB off): that time counts only as far as
+    // the mouse's own reading, which on the cable is never below the real level (27 Dec 2026: 45% showed as 99%)
+    else if (s.at && now - s.at > GAP_MS) { s.anchor = Math.max(s.level, Math.min(raw, charged(s.anchor, (now - s.since) / 60000))); s.since = now; }
     s.level = raw >= 100 ? 100 : Math.min(99, charged(s.anchor, (now - s.since) / 60000));
     s.endedAt = null;
   } else {
@@ -70,6 +74,7 @@ function filter(b, now = Date.now()) {
       if (raw < s.level || raw - s.level >= 10) s.level = raw;
     }
   }
+  s.at = now;
   s.level = Math.round(Math.max(0, Math.min(100, s.level)) * 10) / 10;
   save();
   study(now, b, raw);

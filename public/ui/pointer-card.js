@@ -8,11 +8,12 @@ import { toast } from './overlay.js';
 
 // every page that asked while the read ran is redrawn when it lands (a review, 1 Nov 2026: a page opened meanwhile
 // stayed on "Reading…")
-let pointer = null, waiting = null;
+let pointer = null, waiting = null, readAt = 0;
 async function loadPointer(redraw) {
   if (waiting) { waiting.add(redraw); return; }
   waiting = new Set([redraw]);
   try { pointer = await (await fetch('/api/pointer')).json(); } catch { pointer = { ok: false, error: 'DeviceHub did not answer' }; }
+  readAt = Date.now();
   const all = waiting; waiting = null;
   for (const r of all) r();
 }
@@ -32,7 +33,7 @@ async function setPointer(key, value, label, display, redraw) {
 const livePointer = (key) => (isDemo() ? null : (value) => fetch('/api/pointer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, value, live: true }) }));
 export function pointerCard(redraw) {
   if (isDemo()) pointer = pointer || { ok: true, speed: 10, precision: false, scrollLines: 3, doubleClick: 500 };
-  else if (!pointer) loadPointer(redraw);
+  else if (!pointer || (!pointer.ok && Date.now() - readAt > 3000)) loadPointer(redraw);   // a failed read is tried again
   const p = pointer;
   const head = [h('h2', {}, 'Windows pointer')];
   if (!p) return card(head, h('p', { class: 'faint' }, 'Reading…'));

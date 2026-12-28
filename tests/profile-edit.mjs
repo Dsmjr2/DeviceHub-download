@@ -59,7 +59,7 @@ const page = fs.readFileSync(new URL('../public/pages/profiles.js', import.meta.
 const editPart = page.slice(page.indexOf('// ---------- Edit:'), page.indexOf('// ---------- New profile'));
 check(editPart.length > 1000, 'the edit part is there');
 check(!/\bwrite\(|apply\(|env\.api/.test(editPart), 'editing never writes a device');
-check(/await loadProfiles\(\)\)\.find/.test(editPart) && /did not read back/.test(editPart), 'a save is read back');
+check(/await readProfiles\(\)\.catch\(\(\) => \[\]\)\)\.find/.test(editPart) && /did not read back/.test(editPart), 'a save is read back');
 check(/button\('Edit', \(\) => startEdit\(p\)/.test(page), 'every card has Edit');
 
 if (fails.length) { console.log(`profile-edit: ${fails.length} FAILED\n - ${fails.join('\n - ')}`); process.exit(1); }

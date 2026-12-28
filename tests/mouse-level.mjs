@@ -43,7 +43,9 @@ try {
   const c1 = ml.filter({ percent: 95, charging: true }, t);
   check(c1.percent === 72, `after 10 min charging expects 72%, got ${c1.percent}`);
 
-  t += 40 * 60_000; // long charge capped at 99 while raw < 100
+  // long charge capped at 99 while raw < 100 (a reading every 5 minutes; a longer gap is tests/devices-hunt.mjs)
+  for (let i = 0; i < 7; i++) { t += 5 * 60_000; ml.filter({ percent: 95, charging: true }, t); }
+  t += 5 * 60_000;
   check(ml.filter({ percent: 95, charging: true }, t).percent === 99, 'charging caps at 99% while raw < 100');
   check(ml.filter({ percent: 100, charging: true }, t + 1000).percent === 100, 'raw=100 reports 100%');
 

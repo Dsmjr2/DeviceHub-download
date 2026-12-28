@@ -262,13 +262,16 @@ export const COLOR_SWATCHES = [['#ffffff', 'White'], ['#ff0000', 'Red'], ['#ff80
 export function colorRow({ value, onCommit, label = 'color', disabled }) {
   let cur = typeof value === 'string' ? value.toLowerCase() : null;
   const el = h('div', { class: 'theme-row kind-color' });
-  const pick = (hex) => {
-    const was = cur;
+  const show = (hex) => {
     cur = hex;
     for (const b of el.querySelectorAll('.theme-swatch')) { const on = b.dataset.hex === hex; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', String(on)); }
-    box.value = hex;
-    dot.style.setProperty('--s', hex);
-    run(el, () => onCommit(hex)).catch(() => { cur = was; });
+    box.value = hex || '';
+    dot.style.setProperty('--s', hex || 'transparent');
+  };
+  const pick = (hex) => {
+    const was = cur;
+    show(hex);
+    run(el, () => onCommit(hex)).catch(() => { if (cur === hex) show(was); });   // refused: the device's color again
   };
   for (const [hex, name] of COLOR_SWATCHES) {
     el.append(h('button', { class: `theme-swatch${hex === OFF ? ' swatch-off' : ''}${cur === hex ? ' sel' : ''}`, ...(hex === OFF ? { title: 'Off' } : {}), style: { '--s': hex }, dataset: { hex }, disabled,
@@ -295,6 +298,12 @@ export function lineList(lines) {
 export function remapSelect({ value, targets, onCommit, label, disabled }) {
   const sel = dropdown({ cls: 'kind-select', disabled, label, options: targets,
     value: targets.some((t) => t.value === value) ? value : null, placeholder: value == null ? '—' : `unknown (${value})` });
-  sel.addEventListener('change', () => { if (sel.value !== value) run(sel, () => onCommit(sel.value)).catch(() => {}); });
+  let cur = value;
+  sel.addEventListener('change', () => {
+    const to = sel.value, was = cur;
+    if (to === was) return;
+    cur = to;
+    run(sel, () => onCommit(to)).catch(() => { if (cur === to) { cur = was; sel.value = was; } });   // refused: what the button does now
+  });
   return sel;
 }

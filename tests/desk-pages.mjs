@@ -48,7 +48,7 @@ const page = async (f) => import(pathToFileURL(path.join(ROOT, 'public/pages', f
 // 5. Profiles: a save, delete or game change the server refused is said on the card (the buttons keep it quiet)
 {
   const s = code('public/pages/profiles.js');
-  const at = [...s.matchAll(/await saveProfiles\(/g)].map((m) => m.index);
+  const at = [...s.matchAll(/await changeProfiles\(/g)].map((m) => m.index);
   check(at.length >= 6, `profiles.js saves in ${at.length} places`);
   for (const i of at) {
     const before = s.slice(Math.max(0, i - 200), i);

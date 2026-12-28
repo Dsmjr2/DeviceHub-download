@@ -5,7 +5,7 @@
 import { h } from './dom.js';
 import { button, card } from './controls.js';
 import { isDemo } from '../core/devices.js';
-import { loadProfiles, saveProfiles, PROFILE_COLORS } from '../core/profiles.js';
+import { readProfiles, changeProfiles, PROFILE_COLORS } from '../core/profiles.js';
 
 export const LOGITECH_ID = 'logitech-hidpp-mouse';   // the device library's Logitech mouse driver (its profile key)
 const st = { asked: false, ghub: null, note: {} };
@@ -35,12 +35,14 @@ export function makerImportCard(rerender = () => {}) {
   const make = async (s, i) => {
     st.note[i] = 'Creating profile…'; rerender();
     try {
-      const list = await loadProfiles();
-      const p = profileFrom(s, (list || []).map((x) => x.name), (list || []).length);
-      if (!p) throw new Error('it has no DPI or report rate');
-      await saveProfiles([...(list || []), p]);
-      const back = await loadProfiles();
-      if (!(back || []).some((x) => x.name === p.name)) throw new Error('it was not saved');
+      let p = null;
+      await changeProfiles((list) => {
+        p = profileFrom(s, list.map((x) => x.name), list.length);
+        if (!p) throw new Error('it has no DPI or report rate');
+        return [...list, p];
+      });
+      const back = await readProfiles();
+      if (!back.some((x) => x.name === p.name)) throw new Error('it was not saved');
       st.note[i] = `Created "${p.name}". Apply it from its card below; DeviceHub checks each value against the mouse first.`;
     } catch (e) { st.note[i] = `Not created: ${e.message}`; }
     rerender();

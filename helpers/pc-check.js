@@ -86,6 +86,8 @@ const DRIVER_APPS = {
   Intel: { id: 'intel', name: 'Intel Driver & Support Assistant', exe: 'DSATray.exe' },
   Gigabyte: { id: 'gigabyte', name: 'GIGABYTE Control Center', exe: 'GCC.exe' },
 };
+// NVIDIA's newest driver is for RTX and GTX 16 cards; GTX 10 and older stay on their own older branch
+const NEW_GEFORCE = /\bRTX\b|\bGTX\s*16\d0/i;
 function graphicsDriver(f, now = Date.now()) {
   const cards = (f.video || []).filter((v) => v.name && !/virtual|remote|parsec|mirage|dameware|meta|spacedesk|citrix/i.test(v.name));
   if (!cards.length) return result('gpu-driver', 'Graphics driver', 'info', 'No graphics card was read.');
@@ -101,7 +103,7 @@ function graphicsDriver(f, now = Date.now()) {
     const link = app && f.driverApps?.[app.id] ? { text: `Open ${app.name}`, app: app.id } : maker ? { text: `${maker[1]} drivers`, url: maker[2] } : null;
     if (!v.date && !f.driverUpdates) return result('gpu-driver', 'Graphics driver', 'info', `${v.name}: driver ${ver}; its date is not known.`, link);
     const age = v.date ? Math.floor((now - Date.parse(`${v.date}T00:00:00Z`)) / DAY) : 0;
-    const latest = f.driverUpdates?.[v.name] || (isNv ? f.driverUpdates?.nvidia : amdVer ? f.driverUpdates?.amd : null);
+    const latest = f.driverUpdates?.[v.name] || (isNv ? (NEW_GEFORCE.test(v.name) ? f.driverUpdates?.nvidia : null) : amdVer ? f.driverUpdates?.amd : null);
     const isNewer = latest && ver && String(latest).localeCompare(String(ver), undefined, { numeric: true }) > 0;
     if (isNewer || age > DRIVER_OLD_DAYS) {
       return result('gpu-driver', 'Graphics driver', 'warn', `${v.name}: new driver update ready.`, link);

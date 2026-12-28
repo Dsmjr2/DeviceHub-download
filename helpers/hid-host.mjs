@@ -86,6 +86,7 @@ class HostDevice {
     if ((await native.request(this.chanFor(s.cablePid), 'OPEN', 5000)) !== 'OK') return false;
     native.request(this.chanFor(this.dongle || s.pid), 'CLOSE', 3000);
     this.pid = s.cablePid;
+    this.listen();   // closing the other channel ended its announcements (DPI button presses)
     return true;
   }
   async backToDongle() {
@@ -95,7 +96,7 @@ class HostDevice {
     this.cableCheckAt = Date.now();
     // back to the dongle it was found on; started on the cable, any of the dongles
     for (const pid of [this.dongle, s.pid, ...(s.dongles || [])].filter((p, i, a) => p && a.indexOf(p) === i)) {
-      if ((await native.request(this.chanFor(pid), 'OPEN', 5000)) === 'OK') { this.pid = pid; this.dongle = pid; return true; }
+      if ((await native.request(this.chanFor(pid), 'OPEN', 5000)) === 'OK') { this.pid = pid; this.dongle = pid; this.listen(); return true; }
     }
     this.pid = this.dongle || s.pid;
     return false;

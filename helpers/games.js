@@ -6,7 +6,10 @@ const path = require('path');
 const { execFile } = require('child_process');
 
 // Programs that ship in game folders but are not games (helpers, tools, Wallpaper Engine, Java's own tools).
-const SKIP = /crash|unins|redist|setup|install|update|patch|launcher|helper|report|easyanticheat|eac|battleye|beservice|vanguard|vgc|dotnet|vc_?redist|directx|dxsetup|cef|webview|overlay|benchmark|3dmark|systeminfo|sentry|bugsplat|prereq|anticheat|wallpaper|diagnostic|dump|info|util|busybox|^java|^jaccess|^jabswitch|^jfr|^jrun|^jweb|^keytool|^kinit|^klist|^ktab|^rmiregistry|storagereader|collector|repair|quickedit|resourcecompiler|vconsole|winmtr|redownload|iigw|crs-handler|linkshandler|skse|start_protected|_be\.exe|_zk\.exe|detectarchitecture|server\.exe|bootstrapper|^ui32|^sheep|^execpubg/i;
+const SKIP = /crash(?:es)?[ _-]?(?:report|handl|pad|dump|send|log|upload|mail|msg|info|rpt|monitor|catch|serv|diag|client|tool|\.exe)|unins|redist|setup|install|update|launcher|helper|report|easyanticheat|battleye|beservice|vanguard|vgc|dotnet|vc_?redist|directx|dxsetup|webview|overlay|benchmark|3dmark|systeminfo|sentry|bugsplat|prereq|anticheat|wallpaper|diagnostic|busybox|^java|^jaccess|^jabswitch|^jfr|^jrun|^jweb|^keytool|^kinit|^klist|^ktab|^rmiregistry|storagereader|collector|repair|quickedit|resourcecompiler|vconsole|winmtr|redownload|iigw|crs-handler|linkshandler|skse|start_protected|_be\.exe|_zk\.exe|detectarchitecture|server\.exe|bootstrapper|autopatch|[bhx]s?patchz?\.exe|(?:create|mini|mem|crash)dump|(?:sys|gpu|dx)info|libcef|^ui32|^sheep|^execpubg/i;
+// short words that are also inside game names (Dispatch, Breach, Peace, Icefall): only as a word of their own
+const SKIP_WORD = /(?:^|[^A-Za-z])(?:eac|cef|info|util|dump|patch)|(?:EAC|CEF|Cef|Info|Util|Dump|Patch)(?![A-Z]{2})/;
+const isHelper = (name) => SKIP.test(name) || SKIP_WORD.test(name);
 let cache = { at: 0, names: [], titles: {} };
 
 function steamLibraries() {
@@ -31,7 +34,7 @@ function exes(dir, depth, out, titles, title) {
   for (const d of list) {
     const p = path.join(dir, d.name);
     if (d.isDirectory()) { if (!/^(_commonredist|redist|redistributables|directx|support|tools|engine\\extras)$/i.test(d.name)) exes(p, depth - 1, out, titles, title || d.name); }
-    else if (/\.exe$/i.test(d.name) && !SKIP.test(d.name)) { const n = d.name.toLowerCase(); out.add(n); if (title && !titles[n]) titles[n] = title; }
+    else if (/\.exe$/i.test(d.name) && !isHelper(d.name)) { const n = d.name.toLowerCase(); out.add(n); if (title && !titles[n]) titles[n] = title; }
   }
 }
 
@@ -102,4 +105,4 @@ async function installed() {
   return installedCache.list;
 }
 
-module.exports = { names, titles, installed, safeInstallDir, folderExes };
+module.exports = { names, titles, installed, safeInstallDir, folderExes, isHelper };

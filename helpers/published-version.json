@@ -1,9 +1,11 @@
 {
-  "version": "1.95",
-  "commit": "5fcee1342990bb066d29be183eeb87bcf4333c83",
+  "version": "1.96",
+  "commit": "2c95850047f94868c4c216cc8573f9a5b6bee21f",
   "notes": [
-    "Publish: build the Rust helper outside the temp folder",
-    "Launcher: the shortcut works while the message shows",
-    "Launcher: wait out a slow start after a PC restart, and show one…"
+    "Headset: one lost reply is not a switch-on",
+    "Game mode: one retry at a time after a failed read",
+    "Backups, health, added drivers and pages: 22 bugs fixed (Game mode…",
+    "Devices and sound: ten fixes (another headset keeps its own volume…",
+    "Plus 3 more fixes and improvements"
   ]
 }

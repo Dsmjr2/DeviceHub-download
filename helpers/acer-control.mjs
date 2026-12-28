@@ -286,7 +286,7 @@ export async function handle(url, req, res, send) {
       const b = await readBody(req);
       return send(res, 200, await write(String(b.mode || ''))), true;
     }
-  } catch (e) { return send(res, e.code || 400, { ok: false, error: e.message }), true; }
+  } catch (e) { return send(res, Number.isInteger(e.code) ? e.code : 400, { ok: false, error: e.message }), true; }
   return false;
 }
 export const _test = { reset: () => { job = null; cache = { at: 0, value: null }; lastRun = 0; fansMaxByUs = false; writing = false; } };

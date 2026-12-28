@@ -282,8 +282,9 @@ async function statusNow() {
         behind = (await git(['merge-base', '--is-ancestor', target, 'HEAD']).then(() => true, () => false)) ? 0 : Number(await git(['rev-list', '--count', `HEAD..${target}`])) || 1;
       }
     } else behind = Number(await git(['rev-list', '--count', 'HEAD..@{u}'])) || 0;
-    // a missing file is not a change (Update puts it back, mergeUpdate; 1 Nov 2026)
-    const changed = (await git(['status', '--porcelain', '--untracked-files=no'])).split('\n').filter((l) => l && !/^( D|D |DD) /.test(l)).length;
+    // a missing file is not a change (Update puts it back, mergeUpdate; 1 Nov 2026). git() trims its answer, which took
+    // the first line's leading space, so one missing file did count (27 Dec 2026): the space is put back
+    const changed = (await git(['status', '--porcelain', '--untracked-files=no'])).replace(/^([MADRCTU]) (?! )/, ' $1 ').split('\n').filter((l) => l && !/^( D|D |DD) /.test(l)).length;
     const latest = behind ? await git(['log', '-1', '--format=%s', target]) : null;
     const at = await git(['log', '-1', '--format=%cI', 'HEAD']);
     // the newest version already crashed on start here once (helpers/keep-running.bat wrote update-failed.txt): not

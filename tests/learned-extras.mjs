@@ -188,6 +188,31 @@ await route('POST', 'quit');
   const m = JSON.parse(fs.readFileSync(path.join(copy, 'library.json'), 'utf8'));
   fs.writeFileSync(path.join(copy, 'library.json'), JSON.stringify({ ...m, settingsOn: { at: '2026-10-01T00:00:00.000Z' } }, null, 2));
 }
+// learned settings on their own USB collection (27 Dec 2026): after a replug that channel is opened again too; the code
+// driver's was, and the learned ones stayed dead until a restart
+{
+  // a copy of the folder: the driver module is loaded once per path
+  const root2 = `${root}-replug`, copy2 = path.join(root2, path.relative(root, copy)); fs.cpSync(root, root2, { recursive: true });
+  const d = JSON.parse(JSON.stringify(learnedDef)); d.hid.page = 'FF01'; d.transport.usagePage = 'FF01';
+  fs.writeFileSync(path.join(copy2, LEARNED_FILE), JSON.stringify(d));
+  fs.writeFileSync(path.join(copy2, 'device.mjs'), CODE.replace('if (this.dev) return true; ', ''));   // looks its device up on every connect, as the library's drivers do
+  const base = kite(); let plugged = true;
+  const handle = () => { const h = { ...base.dev, opened: false };
+    const live = (f) => async (...x) => { if (!h.opened || !plugged) { h.opened = false; throw Object.assign(new Error('Kite mouse was unplugged'), { gone: true }); } return f(...x); };
+    h.sendFeatureReport = live(base.dev.sendFeatureReport); h.receiveFeatureReport = live(base.dev.receiveFeatureReport); return h; };
+  const hs = { 0xff00: handle(), 0xff01: handle() };
+  setDeviceProvider(async (f) => { const h = hs[f[0].usagePage]; if (!h || !plugged) return null; h.opened = true; return h; });
+  const rg = [];
+  await load(root2, { register: (x) => rg.push(x), addSpec: () => {}, taken: () => false, selfCheck: { backup: async () => ({}), log: () => {}, makerApp: async () => null, version: 'test' } });
+  const a = rg[0]; await a.connect(false); await a.turnOn();
+  check(lkey in await a.read(), 'on its own collection the learned setting is read');
+  plugged = false; await a.read().catch(() => {}); await a.connect(false);
+  plugged = true; hs[0xff00].opened = false; hs[0xff01].opened = false;
+  await a.connect(false);
+  check(lkey in await a.read(), 'and again after the mouse was unplugged and plugged back in');
+  fs.rmSync(root2, { recursive: true, force: true });
+}
+
 const sim = kite();
 setDeviceProvider(async () => sim.dev);
 const reg = [], specs = [];

@@ -1,6 +1,6 @@
 // Auto-switch: every 5 s, if a profile's game is running, apply that profile; when it closes, go back to the default profile.
 // Applying uses the normal path (backup, one write at a time, re-read). Nothing happens unless the setting is on.
-import { loadProfiles, apply, wifiProfile } from './profiles.js';
+import { readProfiles, apply, wifiProfile } from './profiles.js';
 import { isDemo, log } from './devices.js';
 import { env } from './env.js';
 import { pickMatch as pick } from './profile-use.js';
@@ -16,11 +16,14 @@ export async function loadSettings() {
   emit();
   return auto.settings;
 }
-// Sends only the changed keys; the server merges them and returns the full settings.
+// Sends only the changed keys; the server merges them and returns the full settings. Refused or not answered: the old
+// values are back and it throws, so the switch or card that asked says so (27 Dec 2026: it looked saved until restart).
 export async function saveSettings(patch) {
+  const before = Object.fromEntries(Object.keys(patch).map((k) => [k, auto.settings[k]]));
   auto.settings = { ...auto.settings, ...patch };
-  if (!isDemo()) { try { auto.settings = { ...auto.settings, ...(await env.api('/api/settings', patch)) }; } catch {} }
-  emit();
+  try { if (!isDemo()) auto.settings = { ...auto.settings, ...(await env.api('/api/settings', patch)) }; }
+  catch (e) { auto.settings = { ...auto.settings, ...before }; throw e; }
+  finally { emit(); }
 }
 
 export async function runningWindows() {
@@ -52,7 +55,8 @@ async function tick() {
   try { running = new Set((await env.api('/api/processes')).map(norm)); } catch { return; }   // no list: change nothing
   // a game set up in Game mode is game mode's alone (27 Oct 2026, helpers/game-mode.mjs): never a profile switch too
   for (const x of env.gameModeExes?.() || []) running.delete(x);
-  const profiles = await loadProfiles();
+  let profiles;
+  try { profiles = await readProfiles(); } catch { return; }   // not read: change nothing (it looked like the game had closed)
   const all = await games();
   let match = pick(profiles, (g) => gameRunning(g, running, all));
   // a game closes only when two looks in a row miss it (15 Nov 2026 bug hunt: one empty or cut-short list, the helper

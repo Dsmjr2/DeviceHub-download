@@ -527,7 +527,8 @@ async function selfTest() {
       }
       if (d.id === 'keyboard' && a.session) {
         const s = a.session;
-        results.push([a.title, 'pass', `${s.info.layers} layers × 6 × 15 keymap matches the P75 layout; knob ${s.encoders ? 'readable' : 'not found'}; ${s.macros.mi.count} macro slots`]);
+        const rows = s.keymap?.[0]?.length || 0, cols = s.keymap?.[0]?.[0]?.length || 0;
+        results.push([a.title, 'pass', `${s.info.layers} layers${rows ? ` × ${rows} × ${cols} keymap${s.layout?.none ? ', no key layout' : ''}` : ''}; knob ${s.encoders ? 'readable' : 'not found'}; ${s.macros.mi.count} macro slots`]);
       }
       if (d.id === 'headset') results.push([a.title, 'pass', `iCUE properties: ${Object.keys(a.props || {}).join(', ') || 'none (headset off)'}; Windows audio devices: ${(a.endpoints || []).length}`]);
     } catch (e) { results.push([a.title, 'fail', e.message]); }

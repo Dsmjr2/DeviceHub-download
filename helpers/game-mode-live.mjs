@@ -38,6 +38,7 @@ export function realSwitches({ core, api, openrgb = require('./openrgb.js'), not
 
   return {
     dpi: {
+      part: (v) => v.stage,
       read: () => { const d = mouse(); const v = d?.values[`dpi${d.values.dpiStage - 1}`]; return v == null ? undefined : { stage: d.values.dpiStage, dpi: v }; },
       same: (v) => { const d = mouse(); return !!d && d.values[dpiKey(d, v)] === (typeof v === 'number' ? v : v.dpi); },
       write: async (v) => { const d = mouse(); if (!d) throw new Error('the mouse is not connected'); const key = dpiKey(d, v); const n = typeof v === 'number' ? v : v.dpi; await put('mouse', key, n, `DPI stage ${Number(key.slice(3)) + 1}`, `${n} DPI`); },
@@ -48,6 +49,7 @@ export function realSwitches({ core, api, openrgb = require('./openrgb.js'), not
       write: (v) => put('mouse', 'pollingRate', v, 'Polling rate', `${v} Hz`),
     },
     lights: {
+      merge: (before, now) => ({ ...now, ...before }),
       // what each light is now; undefined when no light is there to change
       async read() {
         const out = {};
@@ -74,6 +76,7 @@ export function realSwitches({ core, api, openrgb = require('./openrgb.js'), not
         if (v.keyboard && k) for (const x of KB) if (k.values[x] !== v.keyboard[x]) await put('keyboard', x, v.keyboard[x], `Lighting ${x}`, v.keyboard[x]);
         if (v.headset && h) await put('headset', 'led', v.headset, 'LED color', v.headset);
         if (v.pc?.length) await openrgb.putBackAll(v.pc);
+        return { ...(v.keyboard && !k ? { keyboard: v.keyboard } : {}), ...(v.headset && !h ? { headset: v.headset } : {}) };
       },
     },
     eq: {
@@ -88,6 +91,7 @@ export function realSwitches({ core, api, openrgb = require('./openrgb.js'), not
       },
     },
     hdr: {
+      part: (v) => v.id || v.screen,
       async wait() { try { return (await api('/api/display/state')).pending ? 'a display change waits for Keep' : null; } catch { return null; } },
       async read(v) { const s = screenOf(await display(), v); return s?.hdr?.supported ? { id: s.id, screen: s.screen, name: s.name, on: !!s.hdr.on } : undefined; },
       same: async (v, now) => !!now && now.on === v.on,

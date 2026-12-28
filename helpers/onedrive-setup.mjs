@@ -33,8 +33,9 @@ const fileOf = (dir, pc) => path.join(dir, pcName(pc) + SUFFIX);
 
 const newestBackup = (id) => {
   try {
-    const f = fs.readdirSync(BACKUPS).filter((x) => x.startsWith(`${id}-`) && x.endsWith('.json')).map((x) => ({ x, t: fs.statSync(path.join(BACKUPS, x)).mtimeMs })).sort((a, b) => b.t - a.t)[0];
-    return f ? readJson(path.join(BACKUPS, f.x), null) : null;
+    const files = fs.readdirSync(BACKUPS).filter((x) => x.startsWith(`${id}-`) && x.endsWith('.json')).map((x) => ({ x, t: fs.statSync(path.join(BACKUPS, x)).mtimeMs })).sort((a, b) => b.t - a.t);
+    for (const f of files) { const b = readJson(path.join(BACKUPS, f.x), null); if (b?.device === id) return b; }   // not an added device whose name starts the same
+    return null;
   } catch { return null; }
 };
 

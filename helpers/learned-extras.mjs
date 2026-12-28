@@ -171,7 +171,7 @@ function combine(a, side, once, { battery = false, on = null } = {}) {
   };
   const connectSide = async () => {
     if (pidOk !== true) return false;
-    if (sideOn && side.dev) return true;
+    if (sideOn && side.dev?.opened) return true;   // a side channel that closed (sleep, a pulled receiver) is opened again (27 Dec 2026)
     try { sideOn = !!(await side.connect(false)); } catch (e) { sideOn = false; once(`its learned settings could not connect (${firstLine(e)}); its own settings work as before`); }
     if (!sideOn) once('its learned settings found no device to talk to; its own settings work as before');
     return sideOn;

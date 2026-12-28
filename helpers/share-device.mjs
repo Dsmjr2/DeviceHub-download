@@ -113,7 +113,7 @@ export async function shareDevice(folder, opts = {}) {
   const status = opts.status || 'untested';
   if (!STATUSES.includes(status)) return { ok: false, error: `--status must be ${STATUSES.join(', ')}`, refused: [] };
   const vid = opts.vid || a.hid?.vid || old.vid;
-  const pids = listArg(opts.pid) || [...new Set([a.hid?.pid, a.hid?.cablePid, ...(old.pids || [])].filter(Boolean))];
+  const pids = listArg(opts.pid) || [...new Set([a.hid?.pid, a.hid?.cablePid, ...(a.hid?.pids || []), ...(old.pids || [])].filter(Boolean))];
   if (!vid || !pids.length) return { ok: false, error: 'no vendor and product id: the driver has no hid { vid, pid }; pass --vid and --pid', refused: [] };
   const vendor = opts.vendor || old.vendor || String(a.title).split(/\s+/)[0];
   const product = opts.product || old.product || (String(a.title).toLowerCase().startsWith(vendor.toLowerCase()) ? String(a.title).slice(vendor.length).trim() : a.title) || a.title;

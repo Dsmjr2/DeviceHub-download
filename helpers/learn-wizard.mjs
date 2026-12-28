@@ -60,6 +60,7 @@ import { ROOT, devicehubVersion, match as libraryMatch, list as libraryList, ins
 import { writable, libraryMark, LIBRARY_FILE, connectedSettings } from './my-devices.mjs';
 import { saveLearned, readLearned, sideProblem, learnedOn } from './learned-extras.mjs';
 import { plan as makePlan, runAppUi, parseInfo, valueOf, uiText, valuesIn, FORBIDDEN, deviceKind, usageKinds, KIND_QUESTION, findMaker } from './learn-apps.mjs';
+import { PS_ERROR, declined, plain } from './uac-declined.js';
 import { UAC_LINE, UAC_WAIT_MS, record as recordUac } from './uac.mjs';
 import { plainName, seemsFrom } from '../public/core/device-name.js';
 
@@ -1374,7 +1375,7 @@ export const deps = {
   // Start-Process -Verb RunAs returns once the box is answered; not answered within UAC_WAIT_MS, the wait is stopped
   // (the listener, if Yes comes later, ends by itself after its time limit or when the session folder goes)
   startCapture(dir, { waitMs = UAC_WAIT_MS } = {}) {
-    const ps = "try { Start-Process -FilePath powershell.exe -Verb RunAs -WindowStyle Hidden -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',('\"' + $env:DH_SCRIPT + '\"'),'-Dir',('\"' + $env:DH_DIR + '\"')) -ErrorAction Stop; 'ok' } catch { 'error|' + $_.Exception.Message }";
+    const ps = "try { Start-Process -FilePath powershell.exe -Verb RunAs -WindowStyle Hidden -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',('\"' + $env:DH_SCRIPT + '\"'),'-Dir',('\"' + $env:DH_DIR + '\"')) -ErrorAction Stop; 'ok' } catch { " + PS_ERROR + " }";
     return new Promise((resolve) => {
       const p = spawn('powershell.exe', ['-NoProfile', '-Command', ps], { windowsHide: true, env: { ...process.env, DH_SCRIPT: path.join(HERE, 'learn-capture.ps1'), DH_DIR: dir } });
       let out = '';
@@ -1383,7 +1384,7 @@ export const deps = {
       const timer = setTimeout(() => { gaveUp = true; try { execFile('taskkill.exe', ['/PID', String(p.pid), '/T', '/F'], { windowsHide: true }, () => {}); } catch {} resolve({ started: false, unanswered: true, error: "Windows' permission box was not answered within 2 minutes" }); }, waitMs);
       timer.unref?.();
       p.on('error', (e) => { clearTimeout(timer); if (!gaveUp) resolve({ started: false, error: e.message }); });
-      p.on('exit', () => { clearTimeout(timer); if (gaveUp) return; const t = out.trim(); resolve(t === 'ok' ? { started: true } : { started: false, declined: /cancel/i.test(t), error: t.replace(/^error\|/, '') || 'it did not start' }); });
+      p.on('exit', () => { clearTimeout(timer); if (gaveUp) return; const t = out.trim(); resolve(t === 'ok' ? { started: true } : { started: false, declined: declined(t), error: plain(t).replace(/^error\|/, '') || 'it did not start' }); });
     });
   },
   writeCommand(dir, text) { const f = path.join(dir, 'command.txt'); fs.writeFileSync(`${f}.tmp`, text); fs.renameSync(`${f}.tmp`, f); },
@@ -1841,7 +1842,7 @@ export async function act(name, b = {}) {
     if (!r.ok) return { ok: false, why: r.why };
     let loaded = null;
     try { loaded = await d.loadNew(root); } catch {}
-    lastSaved = { name: r.name, folder: r.folder, def: c.driver, orig: session.learned };
+    lastSaved = { name: r.name, folder: r.folder, def: { ...c.driver, id: r.id }, orig: session.learned };   // r.id: saveDriver may have numbered a taken name (27 Dec 2026)
     session.saved = { name: r.name, id: r.id, loaded: !!loaded?.some((x) => x.name === r.name && x.id), canSecond: true };
     if (session.listening) { await command(session.dir, 'quit', null, 'ended', 3000).catch(() => {}); session.listening = false; }
     return { ok: true, ...summary() };

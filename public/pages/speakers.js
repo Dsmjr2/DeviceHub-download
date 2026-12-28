@@ -12,8 +12,10 @@ const DEMO = () => ({ engine: 'eqapo', speakerStarts: { 'Small monitor speakers'
   speakers: [{ guid: 'd1', name: 'IPS', on: true, stages: [-12, -10, -3, 2, 0, -1.5, 1, 1.5, 1, -1] }, { guid: 'd2', name: 'OLED', on: true, stages: [-12, -8, -2, 2, 1, -1.5, 1, 2, 1.5, 0] }] });
 let eq = null, loading = false, error = null, guard = null, at = 0;  // guard: settings.json ankerGuard (off unless true)
 let rerender = () => {};
-const drafts = {};  // guid -> stages being dragged
-for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, () => { for (const g of Object.keys(drafts)) delete drafts[g]; }, true);
+let share = null;   // hands each answer to the Equalizer card, which draws this section with its own copy
+// guid -> the bands as moved, until the save that holds them answers (27 Dec 2026: they were dropped at the release, so
+// the next band started from the values of when the page was drawn and wiped the one before)
+const drafts = {};
 
 async function load() {
   if (loading) return; loading = true; at = Date.now();
@@ -27,8 +29,8 @@ async function put(guid, change, quiet) {
   if (isDemo()) { const sp = eq.speakers.find((x) => x.guid === guid); Object.assign(sp, change); if (!quiet) rerender(); return; }
   try {
     const r = await env.api('/api/eq/extras', { speaker: { guid, ...change } });
-    eq = r; if (quiet) drawCurve(guid); else rerender();
-  } catch (e) { toast('Not changed', 'bad', { detail: e.message }); }
+    eq = r; at = Date.now(); share?.(r); if (quiet) drawCurve(guid); else rerender();
+  } catch (e) { toast('Not changed', 'bad', { detail: e.message }); if (quiet) return true; }
 }
 
 // the speaker's sound curve, -15 to +15 dB (same drawing as the headset's)
@@ -50,14 +52,13 @@ function drawCurve(guid) {
 const fmtBox = (v) => `${v > 0 ? '+' : ''}${Math.round(v * 10) / 10}`;
 const timers = {};
 function band(sp, i, disabled) {
-  const stages = () => drafts[sp.guid] || sp.stages;
+  const stages = () => drafts[sp.guid] || eq?.speakers?.find((x) => x.guid === sp.guid)?.stages || sp.stages;
   const v = stages()[i];
   const input = h('input', { type: 'range', min: -12, max: 12, step: 0.5, value: v, disabled, 'aria-label': `${sp.name} ${BANDS[i]} Hz` });
   input.value = v;
   const box = h('input', { class: 'eq-val', type: 'text', inputmode: 'decimal', value: fmtBox(v), disabled, title: `${BANDS[i]} Hz in dB` });
-  const send = (next, quiet) => { drafts[sp.guid] = next; clearTimeout(timers[sp.guid]); timers[sp.guid] = setTimeout(() => put(sp.guid, { stages: next }, quiet).then(() => { if (!quiet) delete drafts[sp.guid]; }), quiet ? 80 : 0); };
+  const send = (next, quiet) => { drafts[sp.guid] = next; clearTimeout(timers[sp.guid]); timers[sp.guid] = setTimeout(() => put(sp.guid, { stages: next }, quiet).then((refused) => { if (drafts[sp.guid] !== next) return; delete drafts[sp.guid]; if (refused || !quiet) rerender(); }), quiet ? 80 : 0); };
   input.addEventListener('input', () => { const n = [...stages()]; n[i] = Number(input.value); box.value = fmtBox(n[i]); send(n, true); });
-  input.addEventListener('change', () => { delete drafts[sp.guid]; });
   const commit = () => {
     const x = Number(box.value.trim().replace(/^\+/, '').replace(',', '.').replace(/\s*db$/i, ''));
     if (box.value.trim() === '' || !Number.isFinite(x)) { box.value = fmtBox(stages()[i]); return; }
@@ -114,8 +115,8 @@ function speakerBody(sp) {
 }
 
 // the section for one speaker (guid), redrawn with the page's own redraw
-export function speakerSection(guid, redraw, sharedEq) {
-  rerender = redraw;
+export function speakerSection(guid, redraw, sharedEq, onEq) {
+  rerender = redraw; share = onEq || null;
   if (sharedEq) { eq = sharedEq; at = Date.now(); }
   // read again when older than 10 s (never while a slider is being dragged), so a tab always shows what plays
   if (!loading && !Object.keys(drafts).length && (error ? Date.now() - at > 3000 : !eq || Date.now() - at > 10000)) load();

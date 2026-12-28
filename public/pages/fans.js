@@ -56,7 +56,7 @@ function gpuCard(g) {
     // a card read from Windows (AMD, Intel) gives its fans in RPM when its driver reports them, never a %
     fan: g.idle ? null : g.fanPct != null ? { pct: g.fanPct, value: g.fanPct === 0 ? 'Stopped' : `${g.fanPct}%`, label: 'fans' }
       : g.fanRpm != null ? { pct: Math.min(100, Math.round(g.fanRpm / 35)), value: `${g.fanRpm} RPM`, label: 'fans' } : null,
-    rows: [['Power', g.powerW == null ? null : `${Math.round(g.powerW)} of ${Math.round(g.powerLimitW || 0)} W`],
+    rows: [['Power', g.powerW == null ? null : `${Math.round(g.powerW)}${g.powerLimitW ? ` of ${Math.round(g.powerLimitW)}` : ''} W`],
       ['Headroom', g.headroomC == null ? null : `${g.headroomC} °C before it slows`],
       ['Video memory', g.memUsedMB == null ? null : g.memTotalMB ? `${(g.memUsedMB / 1024).toFixed(1)} of ${(g.memTotalMB / 1024).toFixed(0)} GB` : `${(g.memUsedMB / 1024).toFixed(1)} GB in use`]],
   });

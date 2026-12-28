@@ -17,6 +17,7 @@ let call = async (action, body) => {
 export function setCorsairCall(fn) { call = fn; }
 
 let dev = null;
+let lastKey = null;    // the headset last connected here: its USB id, or 'hs80' (a waiting change or Undo is only for that one)
 let props = {};
 let endpoints = [];
 let led = null;
@@ -143,6 +144,7 @@ const adapter = {
   },
   get unsupported() { return generic ? ['lights', ...(generic.bt ? [] : ['battery']), 'its own settings (teach them in Learn a device)'] : ['firmware updates', 'receiver pairing']; },
   get generic() { return generic; },
+  get deviceKey() { return lastKey; },
   autoReconnect: true,
   pollRead: true,
   get props() { return props; },
@@ -153,6 +155,12 @@ const adapter = {
   get picked() { return mode === 'generic' ? cleanPick(generic?.usb) : mode ? 'hs80' : null; },
 
   async connect() {
+    const ok = await adapter.find();
+    if (ok) lastKey = generic ? generic.usb : 'hs80';
+    return ok;
+  },
+
+  async find() {
     mode = null; dev = null; generic = null;
     // another headset was picked and is plugged in: that one, and the HS80 is left alone
     if (pick && pick !== 'hs80') {
@@ -281,7 +289,7 @@ const adapter = {
       // a headset other than the HS80 goes by its own control's range, read first when there is no reading yet (it
       // was set with the HS80's formula then)
       let range = sidetone;
-      if (generic && !range) { range = (await call('sidetone', g)).sidetone; if (!range) throw new Error('no sidetone control in Windows for this headset'); }
+      if (generic && !range) { range = await call('sidetone', g); if (range?.db == null) throw new Error('no sidetone control in Windows for this headset'); }
       const after = await call('sidetone-set', { db: generic ? dbOf(value, range.min, range.max) : sidetoneDb(value), ...g });
       const got = generic ? pctOf(after.db, after.min, after.max) : sidetonePct(after.db);
       if (Math.abs(got - value) > 1) throw new Error(`Windows reads ${got}% after setting ${value}%`);

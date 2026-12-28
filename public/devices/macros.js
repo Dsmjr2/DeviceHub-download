@@ -41,6 +41,7 @@ export function encodeMacro(text) {
       if (wait) { out.push(0x01, 0x04, ...[...wait[1]].map((c) => c.charCodeAt(0)), 0x7c); continue; }
       const parts = tok.split('+').map((p) => p.trim()).filter(Boolean);
       const codes = parts.map((p) => { const c = NAMES[p.replace(/\s+/g, '')]; if (c == null) throw new Error(`unknown key {${p}}`); return c; });
+      if (!codes.length) throw new Error('{ } is empty: put a key in it, or type {{ and }} for the braces');
       const last = codes.pop();
       for (const m of codes) { if (!isMod(m)) throw new Error(`only Ctrl/Shift/Alt/Win can be held: {${tok}}`); out.push(0x01, 0x02, m); }
       out.push(0x01, 0x01, last);

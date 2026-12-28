@@ -9,7 +9,7 @@ import { dropdown } from '../ui/dropdown.js';
 import { auto, saveSettings, runningWindows, onAuto, gameTitle } from '../core/autoswitch.js';
 import { devices, isDemo } from '../core/devices.js';
 import { topbar } from './common.js';
-import { loadProfiles, saveProfiles, capture, captureAdded, diff, apply, keyLabel, showValue, showAdded, PROFILE_KEYS, MONITOR_KEYS, PROFILE_COLORS, loadMonitors, monitorList, captureMonitors, findMonitor } from '../core/profiles.js';
+import { readProfiles, changeProfiles, capture, captureAdded, diff, apply, keyLabel, showValue, showAdded, PROFILE_KEYS, MONITOR_KEYS, PROFILE_COLORS, loadMonitors, monitorList, captureMonitors, findMonitor } from '../core/profiles.js';
 import { USES, useOf, planUse, namedGames } from '../core/profile-use.js';
 import { LIFT_OFF } from '../devices/pulsar.js';
 import { EFFECTS } from '../devices/keycodes.js';
@@ -24,7 +24,18 @@ let list = null;
 let rerender = () => {};
 let lastUsed = null;    // the profile last applied from this window (Use, the command palette): one of the "in use" hints
 let deferred = false;   // a redraw waiting for the person to finish typing in a box
-const refreshList = async () => { list = await loadProfiles(); rerender(); };
+// the list is read again when the page shows (it may have changed: a setup file loaded, another PC or window), and a
+// failed read keeps the last one and says so, never "No profiles yet" (27 Dec 2026)
+let readAt = 0, readError = '';
+const refreshList = async (quiet = false) => {
+  readAt = Date.now();
+  const before = JSON.stringify([list, readError]);
+  try { list = await readProfiles(); readError = ''; }
+  catch (e) { readError = e?.message || 'DeviceHub did not answer'; setTimeout(() => { if (readError && location.hash === '#/profiles') refreshList(true); }, 3000); }
+  if (quiet !== true || JSON.stringify([list, readError]) !== before) { if (quiet === true && typing()) deferred = true; else rerender(); }
+};
+// a profile that is gone by the time it is saved is said, not dropped quietly
+const swap = (now, name, next) => { if (!now.some((x) => x.name === name)) throw new Error(`"${name}" is no longer there`); return now.map((x) => (x.name === name ? next(x) : x)); };
 // a box being typed in is not redrawn under the person's fingers: a redraw from outside (a device value, auto-switch)
 // waits until the box loses focus
 const typing = () => !!document.activeElement?.matches?.('#main .page input.text');
@@ -167,7 +178,7 @@ async function saveHere(p) {
     if (Object.keys(keep).length) o.added = keep;
     return o;
   };
-  try { await saveProfiles(list.map((x) => (x.name === p.name ? next(x) : x))); } catch (e) { await notSaved(p.name, e); return; }
+  try { await changeProfiles((now) => swap(now, p.name, next)); } catch (e) { await notSaved(p.name, e); return; }
   say(p.name, 'Saved.');
   await refreshList();
 }
@@ -176,14 +187,14 @@ async function deleteProfile(p) {
   ui.confirm = null; ui.note = {}; ui.pending.delete(p.name);
   if (ui.picker === p.name) ui.picker = null;
   try {
-    await saveProfiles(list.filter((x) => x.name !== p.name));
+    await changeProfiles((now) => now.filter((x) => x.name !== p.name));
     if (auto.settings.defaultProfile === p.name) await saveSettings({ defaultProfile: '' });
   } catch (e) { say(p.name, `Not deleted: ${e?.message || 'DeviceHub did not answer'}.`, 'bad'); }
   await refreshList();
 }
 
 const setGames = async (p, games) => {
-  try { await saveProfiles(list.map((x) => (x.name === p.name ? { ...x, games } : x))); } catch (e) { await notSaved(p.name, e); return; }
+  try { await changeProfiles((now) => swap(now, p.name, (x) => ({ ...x, games }))); } catch (e) { await notSaved(p.name, e); return; }
   await refreshList();
 };
 
@@ -196,7 +207,7 @@ async function setUse(p, choice) {
   if (choice === 'named' && !plan.games.length) { ui.pending.add(p.name); openPicker(p); } else ui.pending.delete(p.name);
   if (choice !== 'named' && ui.picker === p.name) ui.picker = null;
   try {
-    if (JSON.stringify(plan.games) !== JSON.stringify(p.games || [])) await saveProfiles(list.map((x) => (x.name === p.name ? { ...x, games: plan.games } : x)));
+    if (JSON.stringify(plan.games) !== JSON.stringify(p.games || [])) await changeProfiles((now) => swap(now, p.name, (x) => ({ ...x, games: plan.games })));
     if (plan.defaultProfile !== undefined && plan.defaultProfile !== auto.settings.defaultProfile) await saveSettings({ defaultProfile: plan.defaultProfile });
   } catch (e) { await notSaved(p.name, e); return; }
   await refreshList();
@@ -496,11 +507,12 @@ async function saveEdit() {
   if (e.draft.monitors && Object.keys(e.draft.monitors).length) next.monitors = e.draft.monitors;
   if (e.draft.added && Object.keys(e.draft.added).length) next.added = e.draft.added;
   // a refused save keeps the card open with its edits, and says why
-  try { await saveProfiles(list.map((x) => (x.name === e.name ? next : x))); } catch (x) { e.error = `Not saved: ${x?.message || 'DeviceHub did not answer'}.`; rerender(); return; }
-  if (name !== e.name && auto.settings.defaultProfile === e.name) await saveSettings({ defaultProfile: name });
-  const back = (await loadProfiles()).find((x) => x.name === name);   // read back what was saved
+  try { await changeProfiles((now) => swap(now, e.name, () => next)); } catch (x) { e.error = `Not saved: ${x?.message || 'DeviceHub did not answer'}.`; rerender(); return; }
+  let late = '';
+  if (name !== e.name && auto.settings.defaultProfile === e.name) { try { await saveSettings({ defaultProfile: name }); } catch { late = ' Not kept as the profile for when no game is running: choose it again under When to use it.'; } }
+  const back = (await readProfiles().catch(() => [])).find((x) => x.name === name);   // read back what was saved
   ui.editing = null; ui.selected = name;
-  if (JSON.stringify(back) === JSON.stringify(next)) say(name, 'Saved. Apply profile to use it now.');
+  if (JSON.stringify(back) === JSON.stringify(next)) say(name, `Saved. Apply profile to use it now.${late}`, late ? 'bad' : undefined);
   else say(name, 'The saved profile did not read back the same. Open Edit and check it.', 'bad');
   await refreshList();
 }
@@ -555,10 +567,8 @@ async function flowSave() {
   }
   for (const [id, entry] of Object.entries(a.added)) { const v = pickVals(entry.values, `a|${id}`); if (Object.keys(v).length) added[id] = { title: entry.title, values: v }; }
   if (!Object.keys(devs).length && !Object.keys(mons).length && !Object.keys(added).length) { a.error = 'Tick at least one setting.'; rerender(); return; }
-  const others = (list || []).filter((p) => p.name !== a.name);
-  const color = PROFILE_COLORS[others.length % PROFILE_COLORS.length];
   // a refused save keeps the ticks on screen, and says why
-  try { await saveProfiles([...others, { name: a.name, color, games: [], devices: devs, ...(Object.keys(mons).length ? { monitors: mons } : {}), ...(Object.keys(added).length ? { added } : {}), savedAt: new Date().toISOString() }]); }
+  try { await changeProfiles((now) => { if (now.some((p) => p.name.toLowerCase() === a.name.toLowerCase())) throw new Error(`"${a.name}" exists`); return [...now, { name: a.name, color: PROFILE_COLORS[now.length % PROFILE_COLORS.length], games: [], devices: devs, ...(Object.keys(mons).length ? { monitors: mons } : {}), ...(Object.keys(added).length ? { added } : {}), savedAt: new Date().toISOString() }]; }); }
   catch (e) { a.error = `Not saved: ${e?.message || 'DeviceHub did not answer'}.`; rerender(); return; }
   ui.adding = null; ui.selected = a.name;
   say(a.name, 'Saved. Pick when to use it.');
@@ -666,7 +676,7 @@ export default {
       el.replaceWith(next);
       if (was) [...next.querySelectorAll('[aria-label]')].find((x) => x.getAttribute('aria-label') === was)?.focus();
     };
-    if (!list) refreshList();
+    if (Date.now() - readAt > (list ? 5000 : 3000)) refreshList(true);
     if (!monitorList() && !isDemo()) loadMonitors(false).then(() => rerender());
     if (ui.focusNew) { ui.focusNew = false; setTimeout(() => document.querySelector('#main [data-newname]')?.focus(), 0); }
 
@@ -677,7 +687,8 @@ export default {
     const right = ui.adding ? newTile()
       : chosen ? profileCard(chosen, chosen.name === inUse)
         : list ? h('div', { class: 'profile prof-detail prof-empty' }, h('h2', {}, 'No profiles yet'), h('p', { class: 'faint' }, 'Save what your devices are set to now, and use it again later.'),
-          h('div', { class: 'actions' }, button('New profile', startNew, { kind: 'primary small', ic: 'plus' }))) : null;
+          h('div', { class: 'actions' }, button('New profile', startNew, { kind: 'primary small', ic: 'plus' })))
+          : readError ? h('div', { class: 'profile prof-detail prof-empty' }, h('h2', {}, 'Profiles not loaded'), h('p', { class: 'faint', role: 'status' }, `${readError}. Trying again.`)) : null;
     return h('div', { class: 'prof-page' },
       topbar('Profiles', autoSwitch()),
       h('div', { class: 'prof-glance' },

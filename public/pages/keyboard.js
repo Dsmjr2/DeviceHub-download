@@ -270,7 +270,7 @@ function lightingPanel(dev) {
   };
   const now = hsv255ToHex(v.hue, v.saturation);
   return card([h('h2', {}, 'Lighting')],
-    row('Lights', null, toggle({ value: v.effect !== 0, label: 'Lights', onCommit: (on) => (on ? lightsOn() : set('effect', 0, 'Lights', 'off')).catch(() => {}) })),
+    row('Lights', null, toggle({ value: v.effect !== 0, label: 'Lights', onCommit: (on) => (on ? lightsOn() : set('effect', 0, 'Lights', 'off')) })),
     row('Effect', null, effectSelect(v.effect, (x) => set('effect', x, 'Effect', EFFECTS[x] || `#${x}`).catch(() => {}))),
     row('Color', null, h('div', { class: 'swatches compact' },
       ...KB_COLORS.map((c) => h('button', { class: `swatch${v.effect !== 0 && c.toLowerCase() === now.toLowerCase() ? ' on' : ''}`, style: { '--s': c }, title: c, 'aria-label': `color ${c}`, onclick: () => color(c) })),
@@ -378,7 +378,7 @@ export default {
   render() {
     const dev = d();
     const a = dev.adapter;
-    rerender = () => { const el = document.querySelector('#main .page'); if (el) el.replaceWith(Object.assign(this.render(), { className: 'page no-anim' })); };
+    rerender = () => { const el = document.querySelector('#main .page'); if (el && location.hash === '#/keyboard') el.replaceWith(Object.assign(this.render(), { className: 'page no-anim' })); };
     // the P75's line only for the P75 (1 Nov 2026, a new-setup audit: a Keychron's page said "Epomaker"); before the
     // keyboard has answered its layout is not known yet. builtIn, not === P75: the window gets the layout as a copy
     // from the server (a review the same day: the P75 itself read "VIA keyboard")

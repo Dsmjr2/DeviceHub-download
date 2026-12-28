@@ -29,15 +29,19 @@ async function load() {
 function follow() {
   if (!disp?.pending) { clearInterval(tick); tick = null; return; }
   if (tick) return;
+  // on another page too, without drawing there (27 Dec 2026: it stopped on leaving, and the page came back with the
+  // countdown frozen and every display control off); 30 s at most, it is over in 15
+  let away = 0;
   tick = setInterval(async () => {
-    if (location.hash !== '#/monitors') { clearInterval(tick); tick = null; return; }
+    const here = location.hash === '#/monitors';
+    if (!here && ++away > 30) { clearInterval(tick); tick = null; return; }
     try {
       const st = await env.api('/api/display/state');
       const was = disp.pending;
       Object.assign(disp, st);
-      if (!st.pending) { clearInterval(tick); tick = null; note = st.last; if (was) { await load(); return; } }
+      if (!st.pending) { clearInterval(tick); tick = null; note = st.last; loadedAt = 0; if (was && here) { await load(); return; } }
     } catch { /* the next second asks again */ }
-    redraw();
+    if (location.hash === '#/monitors') redraw();
   }, 1000);
 }
 
@@ -62,6 +66,7 @@ function select(options, value, onPick, label, disabled) {
 
 function block(s) {
   const busy = !!disp.pending;
+  if (busy && !isDemo()) follow();
   const cur = s.resolutions.find((r) => r.width === s.width && r.height === s.height) || { rates: [s.hz] };
   const resOptions = s.resolutions.map((r) => ({ value: `${r.width}x${r.height}`, label: `${r.width} x ${r.height}` }));
   const pickRes = (v) => {

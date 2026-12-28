@@ -401,6 +401,13 @@ module.exports = (icueEq, allDevices, backupDir) => {
       return api.read();
     },
   };
+  // one change at a time: each reads the saved settings, waits for Windows' device list and saves the whole file, so two
+  // quick ones lost the first (27 Dec 2026)
+  let last = Promise.resolve();
+  for (const k of ['activate', 'preview', 'save', 'importState', 'setHeadroom', 'setExtras', 'resetToNormal']) {
+    const fn = api[k];
+    api[k] = (...a) => { const p = last.then(() => fn(...a)); last = p.catch(() => {}); return p; };
+  }
   return api;
 };
 module.exports.HS80_CORRECTION = HS80_CORRECTION;

@@ -61,7 +61,9 @@ function cleanState(s) {
 }
 
 // switches: { <key>: { read(target) -> value now | undefined (not there now), same?(value) -> true when already so,
-//   write(value, before) (confirms by reading back; throws when it did not take), wait?() -> why to wait | null } }
+//   write(value, before) (confirms by reading back; throws when it did not take; putting back, it answers what could
+//   not go back yet because that device is away), wait?() -> why to wait | null, part?(value) -> which screen or DPI
+//   stage it is about, merge?(before, now) -> the saved value with what was not there before added } }
 // store: { games() -> list, state() -> saved state | null, save(state), backup(data) }
 export function createGameMode({ switches, store, procs, log = () => {}, busy = () => null, onChange = () => {}, maxTries = 3 }) {
   let state = cleanState(store.state());
@@ -142,7 +144,15 @@ export function createGameMode({ switches, store, procs, log = () => {}, busy = 
     let now;
     try { now = await sw.read(v); } catch { return 'waiting'; }
     if (now === undefined) return 'waiting';   // not there now (asleep, unplugged, no Equalizer APO): the next check
+    // another screen, or another DPI stage, than the one saved: that one goes back first, then this one is saved
+    if (Object.hasOwn(state.before, k) && sw.part && sw.part(state.before[k]) !== sw.part(now)) {
+      const out = await putBack(k);
+      if (out !== 'restored') return out;
+      try { now = await sw.read(v); } catch { return 'waiting'; }
+      if (now === undefined) return 'waiting';
+    }
     if (!Object.hasOwn(state.before, k)) keep(k, now);
+    else if (sw.merge) { const all = sw.merge(state.before[k], now); if (!same(all, state.before[k])) keep(k, all); }
     try {
       if (!(sw.same && await sw.same(v, now))) await sw.write(v, state.before[k]);
       state.applied[k] = v; fails[k] = 0; save();
@@ -164,7 +174,9 @@ export function createGameMode({ switches, store, procs, log = () => {}, busy = 
       let now;
       try { now = await sw.read(v); } catch { return 'waiting'; }
       if (now === undefined) return 'waiting';
-      if (!(sw.same && await sw.same(v, now))) await sw.write(v, v);
+      const left = sw.same && await sw.same(v, now) ? null : await sw.write(v, v);
+      // a light that is away (headset off, keyboard unplugged): its value is kept and goes back when it is there
+      if (left && Object.keys(left).length) { state.before[k] = left; delete state.applied[k]; save(); return 'waiting'; }
       delete state.before[k]; delete state.applied[k]; fails[`back|${k}`] = 0; save();
       return 'restored';
     } catch (e) {

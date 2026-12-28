@@ -238,7 +238,7 @@ function settingRow(d, s) {
   const v = d.values?.[s.key];
   const off = readOnlyOf(s);
   const desc = s.writeOnly ? writeOnlyDesc(d, s) : descOf(s);
-  const send = (x, label, display) => (off ? Promise.resolve() : write(d.id, s.key, x, { label, display }).catch(() => {}));
+  const send = (x, label, display) => (off ? Promise.resolve() : write(d.id, s.key, x, { label, display }));   // a refusal reaches the control, which goes back
   if (s.type === 'display') return row(s.label, s.hint || null, readout({ value: v, unit: unitOf(s) }));
   if (s.type === 'color' && !s.zones) return row(s.label, desc, colorRow({ value: v, label: s.label, disabled: off, onCommit: (x) => send(x, s.label, x) }));
   if (s.type === 'color' || s.type === 'remap') {

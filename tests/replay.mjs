@@ -308,9 +308,74 @@ ok(isVirtual({ id: '', name: 'OBS Virtual Camera', controls: {} }) && isVirtual(
   await r.set({ quality: 'high' });
   ok(saved.seconds === 300 && /Length now 5 min/.test(r.status().lengthNote) && getIni(parseIni(w.files.get(MINE)), 'SimpleOutput', 'RecRBSize') === '4800', 'High quality brings 15 min down to 5 min, said once, and OBS gets 5 min');
 }
+// ---- DeviceHub stopped hard mid-game: the OBS it started is known again after the restart, and closed with the game
+{
+  const w = world();
+  let marked = null;
+  await make(w).r.setup(30);
+  const at = 1000000;
+  let t = at;
+  const again = () => createReplay({ root: 'R', sys: w.sys, cfg: CFG, settings: () => ({ on: true, seconds: 30 }), saveSettings: () => {}, now: () => t, mark: { read: () => marked, write: (m) => { marked = m; } } });
+  w.sys.startedAt = async () => at + 400;
+  await again().tick('Game');
+  ok(marked?.pid === 4242 && w.obs.started.length === 1, 'the OBS DeviceHub starts is written down');
+  t += 90000;
+  const b = again();
+  await b.tick('Game');
+  ok(b.status().phase === 'recording' && b._st.ours === 4242 && w.obs.started.length === 1, 'after a restart it is still its own, not started twice');
+  await b.tick(null); t += 21000; await b.tick(null);
+  ok(!w.obs.pids.length && marked === null, 'the game ends: that OBS is closed');
+  // the game ended while DeviceHub was down
+  await again().tick('Game'); t += 90000;
+  w.sys.startedAt = async () => t - 90000;
+  const c = again(); await c.tick(null); t += 21000; await c.tick(null);
+  ok(!w.obs.pids.length, 'the game ended while DeviceHub was down: its OBS is closed too');
+  // the number now belongs to an OBS the person opened later
+  await again().tick('Game');
+  w.sys.startedAt = async () => t + 60000;
+  const d = again(); await d.tick(null); t += 21000; await d.tick(null);
+  ok(w.obs.pids.length === 1 && marked === null, 'an OBS started at another time is the person\'s: left open');
+}
+// ---- a start that keeps failing: said once, tried again once a minute; a new game gets a fresh try
+{
+  const w = world({ running: [77] });
+  let tries = 0;
+  w.sys.connect = async () => { tries++; throw new Error('refused'); };
+  const { r, logs, advance } = make(w);
+  for (let i = 0; i < 24; i++) { await r.tick('Game'); advance(5000); }
+  ok(logs.length === 1 && tries <= 5, `two minutes of a failing start: ${logs.length} line, ${tries} tries`);
+  await r.tick('Other');
+  ok(logs.length === 2, 'another game: tried at once and said again');
+}
+// ---- Save now with no answer from OBS: an older clip is never called the new one
+{
+  const w = world();
+  const { r } = make(w);
+  await r.setup(30);
+  await r.tick('Game');
+  const api = await w.sys.connect({ password: 'pw' }), call = api.call;
+  let lastClip = 'C:\\clips\\Replay OLD.mp4', next = lastClip;
+  api.call = async (type, data) => { if (type === 'GetLastReplayBufferReplay') return { savedReplayPath: lastClip }; if (type === 'SaveReplayBuffer') { lastClip = next; return {}; } return call(type, data); };
+  const real = globalThis.setTimeout; globalThis.setTimeout = (fn, ms, ...a) => real(fn, Math.min(ms, 5), ...a);
+  try {
+    ok((await r.save()).file === null, 'the same last clip as before: no file claimed');
+    next = 'C:\\clips\\Replay NEW.mp4';
+    ok((await r.save()).file === next, 'a different last clip is the new one');
+  } finally { globalThis.setTimeout = real; }
+}
 const server = fs.readFileSync(path.join(REAL, 'server.js'), 'utf8');
 ok(/\/api\/replay/.test(server) && /replay\.stop\('DeviceHub quit'\)/.test(server), 'the routes, and OBS closed when DeviceHub quits');
 const src = fs.readFileSync(path.join(REAL, 'helpers/replay.mjs'), 'utf8');
+// the Recycle Bin script gets an accented path whole: the real PowerShell, its delete swapped for a print
+{
+  const cp = await import('node:child_process');
+  const ps = /'-Command',\s*'([^']+)'/.exec(src.slice(src.indexOf('recycle: (files)')))[1].replace(/\[Microsoft\.VisualBasic\.FileIO\.FileSystem\]::DeleteFile\([^)]*\)/, '[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($f))');
+  ok(!/DeleteFile/.test(ps), 'the delete is swapped out in the test');
+  const names = ['C:\\Users\\José\\Videos\\Replay 1.mp4', 'C:\\Користувач\\Replay 2.mp4'];
+  const out = cp.spawnSync('powershell.exe', ['-NoProfile', '-Command', ps], { input: names.map((f) => Buffer.from(f, 'utf8').toString('base64')).join('\n'), encoding: 'utf8', windowsHide: true }).stdout;
+  const got = out.split(/\r?\n/).filter(Boolean).map((x) => Buffer.from(x, 'base64').toString('utf8'));
+  ok(JSON.stringify(got) === JSON.stringify(names), `accented clip folders reach the Recycle Bin (${JSON.stringify(got)})`);
+}
 ok(!/'\/F'\]|taskkill.*\/F/.test(src.split('close: (pid')[0]) && /force \? \['\/F'\]/.test(src), 'a forced end only after the polite close had its time');
 
 if (fails.length) { console.log(`replay: ${fails.length} failed`); for (const f of fails) console.log(`  FAIL ${f}`); process.exit(1); }

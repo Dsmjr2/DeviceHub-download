@@ -8,7 +8,7 @@ import { devices, writeBatch, isDemo, shownDevices } from '../core/devices.js';
 import { topbar } from './common.js';
 import { PulsarMouse } from '../devices/pulsar.js';
 import { SETTINGS as MOUSE_SETTINGS } from '../devices/mouse-adapter.js';
-import { PROFILE_KEYS, keyLabel, showValue } from '../core/profiles.js';
+import { PROFILE_KEYS, keyLabel, showValue, planAdded, showAdded } from '../core/profiles.js';
 import { keyName } from '../devices/keycodes.js';
 import { splitMacros, decodeMacro } from '../devices/macros.js';
 import { saveSetup, planSetup, loadSetup } from '../core/setup.js';
@@ -22,6 +22,12 @@ export function restorePlan(id, b, allow = (k) => !!PROFILE_KEYS[id]?.[k], label
   const d = devices[id];
   const plan = [];
   let settings = b.data?.settings;
+  // an added device: its own settings that may be written now, as a profile applies them (27 Dec 2026: its backups and
+  // setup files always said there was nothing to change)
+  if (d.adapter.plugin) return planAdded(d.adapter, settings, d.values).todo.map((x) => {
+    const s = d.adapter.settings.find((y) => y.key === x.key);
+    return { key: x.key, to: x.value, label: x.label, from: showAdded(s, x.from), show: showAdded(s, x.value) };
+  });
   if (id === 'mouse' && !settings && b.data?.flash0to199) {
     const dec = PulsarMouse.decode(b.data.flash0to199);
     settings = {};
@@ -75,9 +81,11 @@ const source = {
 };
 
 let files = null, weeklyFiles = null;
+let filesErr = null, weeklyErr = null, errAt = 0;   // why a list could not be read: said, never shown as "None yet" (27 Dec 2026)
 let rerender = () => {};
-const load = async () => { try { files = await source.list(); } catch { files = []; } rerender(); };
-const loadWeekly = async () => { try { weeklyFiles = await source.weekly(); } catch { weeklyFiles = []; } rerender(); };
+const load = async () => { try { files = await source.list(); filesErr = null; } catch (e) { filesErr = e.message; } rerender(); };
+const loadWeekly = async () => { try { weeklyFiles = await source.weekly(); weeklyErr = null; } catch (e) { weeklyErr = e.message; } rerender(); };
+const notRead = (err) => h('div', { class: 'faint' }, err ? `Not read: ${err}` : 'Reading…');
 
 // What the page is in the middle of, kept here so a redraw does not lose it. Keys: 'b:<file>' a device backup,
 // 'w:<file>' a weekly copy, 'file' a setup file picked by hand, 'setup' the whole-setup card's own line.
@@ -383,7 +391,7 @@ function setupCard() {
       ` Include my ${plural(wallpaperSize.wallpaperCount, 'wallpaper')} (${mb(wallpaperSize.wallpaperBytes)})`) : null,
     noteLine('setup'), noteLine('file'),
     h('div', { class: 'bk-label' }, 'Weekly copies · last 6 kept'),
-    weeklyFiles === null ? h('div', { class: 'faint' }, 'Reading…')
+    weeklyFiles === null ? notRead(weeklyErr)
       : list.length ? h('div', { class: 'bk-list' }, ...list.map(weeklyRow))
         : h('div', { class: 'feed-empty' }, 'None yet.'));
 }
@@ -392,14 +400,14 @@ function setupCard() {
 // of each device, and the whole page one click away; the page itself left the sidebar
 let cardAsked = false;
 export function backupsCard(redraw) {
-  if (files === null && !cardAsked) { cardAsked = true; Promise.resolve(source.list()).then((f) => { files = f; }).catch(() => { files = []; }).finally(() => { cardAsked = false; redraw(); }); }
+  if (files === null && !cardAsked && !(filesErr && Date.now() - errAt < 3000)) { cardAsked = true; Promise.resolve(source.list()).then((f) => { files = f; filesErr = null; }).catch((e) => { filesErr = e.message; errAt = Date.now(); }).finally(() => { cardAsked = false; redraw(); }); }
   const groups = new Map();
   for (const d of shownDevices()) groups.set(d.id, []);
   const ids = Object.keys(devices);
   for (const f of files || []) { const g = groupOf(f.name, ids); if (groups.has(g)) groups.get(g).push(f); }
   const open = () => { location.hash = '#/backups'; };
   return card([icon('backups'), h('h2', {}, 'Backups'), h('span', { class: 'spacer' }), button('Open', open, { kind: 'ghost small' })],
-    files === null ? h('div', { class: 'faint' }, 'Reading…')
+    files === null ? notRead(filesErr)
       : h('div', { class: 'bk-list' }, ...[...groups].map(([id, list]) => h('button', { class: 'bk-what bk-open bk-mini', onclick: open },
         h('span', {}, h('b', {}, devName(id)), h('small', {}, list.length ? `Last: ${friendlyWhen(list[0].at)}` : 'None yet'))))),
     null);
@@ -441,7 +449,7 @@ export default {
       topbar('Backups'),
       h('div', { class: 'bk-top' }, setupCard()),
       // a new PC with no devices and no backups yet: said, not an empty grid (1 Nov 2026, a new-setup audit)
-      files === null ? h('div', { class: 'faint' }, 'Reading…') : cards.length ? h('div', { class: 'grid three top bk-grid' }, ...cards)
+      files === null ? notRead(filesErr) : cards.length ? h('div', { class: 'grid three top bk-grid' }, ...cards)
         : others.length ? null : h('div', { class: 'feed-empty' }, 'No backups yet. One is saved before each change.'),
       otherLine ? h('div', { class: 'bk-others-wrap' }, otherLine) : null,
       // once at the bottom (9 Nov 2026: it sat under the title; owner rule, a title stands alone)

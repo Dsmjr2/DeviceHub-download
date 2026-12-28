@@ -90,7 +90,13 @@ export function headsetSound({ call, log, readSettings, now = Date.now, wait = (
     if (s !== 'connected') return null;   // connecting, error, idle: neither on nor off
     const was = offSince;
     offSince = null;
-    if (was == null || now() - was < blipMs || now() - started < startMs) return null;
+    if (was == null || now() - was < blipMs) return null;
+    return turnedOn(dev);
+  }
+  // The HS80 switched on with its receiver plugged in all along: the receiver stays "connected", so the headset's own
+  // silence tells it (helpers/hs80-direct.js onBack, after 10 s or more without an answer)
+  function turnedOn(dev) {
+    if (now() - started < startMs) return null;
     let set = {};
     try { set = readSettings() || {}; } catch {}
     if (set.headsetSoundSwitch === false) return null;
@@ -148,5 +154,5 @@ export function headsetSound({ call, log, readSettings, now = Date.now, wait = (
     } finally { cableBusy = false; }
   }
 
-  return { seen, move, cable };
+  return { seen, turnedOn, move, cable };
 }

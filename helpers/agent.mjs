@@ -16,7 +16,7 @@ import * as weekly from './weekly-setup.mjs';
 import * as daily from './daily-check.mjs';
 import * as batteryCare from './battery-care.mjs';
 import { headsetSound } from './headset-sound.mjs';
-import { loadProfiles, apply } from '../public/core/profiles.js';
+import { readProfiles, apply } from '../public/core/profiles.js';
 import { startGameMode, nowValues } from './game-mode-live.mjs';
 import { provider, closeAll, setGoneHandler, setMovedHandler, devicesChanged, useKeyboardSpec, addSpec, useWindowsEvents, setAnnounceHandlers, vialChannel } from './hid-host.mjs';
 import { readVialDefinition } from '../public/devices/vial.js';
@@ -225,6 +225,8 @@ export async function start({ port, corsairHelper }) {
   if (corsair && process.env.DEVICEHUB_TEST !== '1') {
     const hs = headsetSound({ call: (action, body) => corsair.handle(action, body || {}), log: (text, kind) => core.log(text, kind, 'headset'), readSettings: () => readJson(SETTINGS_FILE) });
     core.onChange((id) => { if (id === 'headset' && core.devices.headset) hs.seen(core.devices.headset)?.catch?.(() => {}); });
+    // the HS80 switched on with its receiver plugged in: read at once (its battery and settings too), and the sound moves
+    require('./hs80-direct').onBack(() => { core.refresh('headset', { quiet: true }).catch(() => {}); hs.turnedOn(core.devices.headset)?.catch?.(() => {}); });
     // the cable plugged in or pulled out: sound and mic follow it (16 Nov 2026); a first look learns where it is now
     headsetCable = () => hs.cable().catch(() => {});
     setTimeout(headsetCable, 5000);
@@ -436,7 +438,7 @@ export async function op(name, b) {
     case 'game-mode-reload': if (gameMode) { gameMode.reload(); gameMode.tick().catch(() => {}); } return { ok: true, status: gameMode ? gameMode.status() : null };
     case 'game-mode-now': return nowValues({ core, api: env.api });
     case 'apply-profile': {
-      const p = (await loadProfiles()).find((x) => x.name === b.name);
+      const p = (await readProfiles()).find((x) => x.name === b.name);
       if (!p) throw new Error(`no profile called "${b.name}"`);
       const r = await apply(p);
       return r;

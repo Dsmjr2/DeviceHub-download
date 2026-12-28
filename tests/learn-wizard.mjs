@@ -386,7 +386,13 @@ if (arcDef) {
     `the only message is the battery read seen in the recording, and the channel listens raw (${JSON.stringify(arcDef.messages)} ${validate(arcDef).problems.join('; ')})`);
   check(!arcDef.settings.some((s) => s.write) && !Object.keys(arcDef.messages).some((k) => k.startsWith('set')), 'nothing is ever written for a reading');
 }
+// another driver already has this one's id (27 Dec 2026): the saved driver gets a number, and learning its other USB id must
+// then write that same driver, not a copy under the first id
+if (arcDef) { fs.mkdirSync(path.join(root, 'my-devices', 'namesake')); fs.writeFileSync(path.join(root, 'my-devices', 'namesake', 'library.json'), JSON.stringify({ id: arcDef.id })); }
 let svArc = await route('POST', 'save', { title: 'Arc headset', kind: 'Headset' });
+if (arcDef) fs.rmSync(path.join(root, 'my-devices', 'namesake'), { recursive: true });
+const arcId = arcDef && JSON.parse(fs.readFileSync(path.join(root, 'my-devices', 'arc-headset', 'driver.json'), 'utf8')).id;
+check(!arcDef || arcId === `${arcDef.id}-2`, `the taken id gets a number (${arcId})`);
 check(svArc.ok && svArc.saved?.canSecond && fs.existsSync(path.join(root, 'my-devices', 'arc-headset', 'driver.json')), `the Arc driver is saved and offers its other USB id (${JSON.stringify(svArc.why || svArc.error)})`);
 
 // the saved driver, driven: it asks only for the battery and hears ChatMix when the headset sends it
@@ -449,6 +455,7 @@ check(/Learn Charging on this id too/.test((early.done?.why || []).join(' ')), `
 const arcFile2 = path.join(root, 'my-devices', 'arc-headset', 'driver.json');
 let d2 = JSON.parse(fs.readFileSync(arcFile2, 'utf8'));
 check(s2.ok && s2.saved?.same === true && /same bytes/.test(s2.saved.note), `the same bytes on the receiver: the id is added (${JSON.stringify(s2.why || s2.error || s2.saved)})`);
+check(d2.id === arcId, `its id stays after the second USB id is added (${d2.id})`);
 check(same(d2.pids, ['0101', '0102']) && d2.links.receiver?.wireless === true && same(d2.models[0].pids.receiver, ['0102']) && same(d2.hid.pids, ['0101', '0102']) && !d2.byPid && validate(d2).ok,
   `one driver, two ids, no copy of the bytes (${JSON.stringify({ pids: d2.pids, links: d2.links, hid: d2.hid })})`);
 check(fs.readdirSync(path.join(root, 'backups')).some((x) => x.startsWith('learn-arc-headset-')), 'the driver was backed up before the id was added');

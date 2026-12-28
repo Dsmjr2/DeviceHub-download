@@ -33,7 +33,8 @@ const HOSTS = /^(wscript|cscript|cmd|powershell|pwsh|rundll32|conhost|explorer)\
 
 // the outer, ordinary PowerShell: Start-Process -Verb RunAs shows Windows' own prompt; the script goes as
 // -EncodedCommand through an environment variable (the same as helpers/board-lights.mjs)
-const ELEVATE = "try { $p = Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -ArgumentList '-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand',$env:DH_SCRIPT -PassThru -Wait -ErrorAction Stop; \"exit|$($p.ExitCode)\" } catch { \"error|$($_.Exception.Message)\" }";
+const { PS_ERROR, declined, plain } = require('./uac-declined.js');
+const ELEVATE = "try { $p = Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -ArgumentList '-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand',$env:DH_SCRIPT -PassThru -Wait -ErrorAction Stop; \"exit|$($p.ExitCode)\" } catch { " + PS_ERROR + " }";
 
 // ---- the parts that touch Windows, swappable for tests (tests/startup-apps.mjs) ----
 const deps = {
@@ -52,7 +53,7 @@ const deps = {
   elevate: (script, signal) => new Promise((resolve) => execFile('powershell.exe', ['-NoProfile', '-Command', ELEVATE], { windowsHide: true, timeout: 5 * 60 * 1000, signal, env: { ...process.env, DH_SCRIPT: Buffer.from(script, 'utf16le').toString('base64') } }, (err, out) => {
     const [kind, ...rest] = String(out || '').trim().split('|'), msg = rest.join('|');
     if (kind === 'exit') resolve({ code: Number(msg) });
-    else resolve({ error: msg || err?.message || 'Windows did not start it', declined: /cancel/i.test(msg) });
+    else resolve({ error: plain(msg) || err?.message || 'Windows did not start it', declined: declined(msg) });
   })),
   // the last sign-in DeviceHub measured (helpers/startup-impact.js), or null
   measured: () => require('./startup-impact').latest(),

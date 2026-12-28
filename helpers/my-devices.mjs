@@ -413,7 +413,8 @@ export async function selfCheck(a, write, { folder, mark = {}, backup, log = () 
     if (s.selfCheck === false) { keys[s.key] = { ok: false, skip: true, why: 'its driver says it is not to be self-checked', at }; continue; }
     // a setting this model does not have (29 Oct 2026: the Arctis driver knows sidetone, the Nova 3 reports none, and a
     // friend's copy filed "self-check failed"): not in the first read, so not on its page and nothing to check
-    if (values?.[s.key] === undefined) { keys[s.key] = { ok: false, skip: true, why: 'this model does not report it', at }; continue; }
+    // absent, not final (27 Dec 2026: one missed reply here locked the setting for good): guard() looks again on each connect
+    if (values?.[s.key] === undefined) { keys[s.key] = { ok: false, skip: true, absent: true, why: ABSENT, at }; continue; }
     let before;
     try { before = (await inTime(a.read(), 'reading it'))?.[s.key]; } catch (e) { keys[s.key] = { ok: false, why: `reading it failed: ${e.message}`, at }; stopped = 'a read failed'; continue; }
     if (before === undefined) { keys[s.key] = { ok: false, why: 'the device did not report its value', at }; continue; }
@@ -433,7 +434,7 @@ export async function selfCheck(a, write, { folder, mark = {}, backup, log = () 
     }
     keys[s.key] = r;
   }
-  const result = { checkedAt: at, firmware, driver: a.id, status: mark.status || null, source: mark.source || null, devicehub: version || previous?.devicehub || null, keys };
+  const result = { ...(previous?.pid ? { pid: previous.pid } : {}), ...(previous?.others ? { others: previous.others } : {}), checkedAt: at, firmware, driver: a.id, status: mark.status || null, source: mark.source || null, devicehub: version || previous?.devicehub || null, keys };
   // a check by the driver still running after a library update put a newer one on disk is not kept: the newer driver
   // would have inherited passes it never earned (31 Oct 2026)
   if (folder && a.library?.newerDriver) result.saveError = 'a newer driver waits for a restart, so this check was not kept';
@@ -464,6 +465,9 @@ export function writeAllowed(mark, verified, key) {
 
 // a failed or waiting setting that a connect may try again by itself: not one the driver says never to check, and not
 // one whose value moved when it was written (that one only on the person's Check again)
+// a setting the device did not report when it was checked (records before 27 Dec 2026 have only the words)
+const ABSENT = 'this model does not report it';
+const isAbsentKey = (k) => !!k && !k.ok && (k.absent === true || k.why === ABSENT);
 const moved = (k) => k.readBack !== undefined && !same(k.readBack, k.value);
 const retryable = (k) => !!k && !k.ok && !k.skip && (k.waiting || !moved(k));
 // What a self-check now would do: null, or { why, only } (only = just these keys; null = every setting).
@@ -623,7 +627,9 @@ export function guard(a, folder, mark, deps = null) {
   const own = Object.getOwnPropertyDescriptor(a, 'settings');
   if (own?.get) {
     Object.defineProperty(a, 'settings', { configurable: true, enumerable: true,
-      get() { return own.get.call(this).map((s) => (marks[s.key] ? { ...s, hint: marks[s.key].hint, readOnly: !!(s.readOnly || marks[s.key].readOnly), ...(marks[s.key].writeOnlyState ? { writeOnlyState: marks[s.key].writeOnlyState, tryLine: marks[s.key].tryLine } : {}) } : s)); } });
+      // always copies: relabel() writes its marks on them, and a driver that keeps its own objects would stay read-only
+      // after its check passed (27 Dec 2026)
+      get() { return own.get.call(this).map((s) => (marks[s.key] ? { ...s, hint: marks[s.key].hint, readOnly: !!(s.readOnly || marks[s.key].readOnly), ...(marks[s.key].writeOnlyState ? { writeOnlyState: marks[s.key].writeOnlyState, tryLine: marks[s.key].tryLine } : {}) } : { ...s })); } });
   }
   const allowed = (key) => {
     if (ownDevice(a)) return { ok: false, why: "DeviceHub's own driver runs this device, so this library driver never writes to it" };
@@ -736,6 +742,23 @@ export function guard(a, folder, mark, deps = null) {
     if (!open.length) return null;
     return checkPlan({ settings: a.settings.filter((s) => open.includes(s.key)) }, verified, info, { now: d.now, version: d.version !== undefined ? d.version : versionAt(folder) });
   };
+  // settings filed as not reported that the device reports now (a reply was missed when they were checked)
+  const cameBack = async () => {
+    const gone = openKeys().filter((k) => isAbsentKey(verified.keys?.[k]));
+    if (!gone.length) return [];
+    try { const v = await inTime(a.read(), 'reading it'); return gone.filter((k) => v?.[k] !== undefined && v[k] !== null); } catch { return []; }
+  };
+  // each model has its own self-check record (27 Dec 2026: two mice on one driver, and the second was written without a
+  // check of its own): verified is the connected model's, the others' wait in verified.others by product id
+  const useModel = () => {
+    if (!pidNow || verified.pid === pidNow) return;
+    if (!verified.pid) verified.pid = pidNow;   // a record from before this rule: the model connected now
+    else {
+      const { others = {}, ...mine } = verified, { [pidNow]: next, ...rest } = others;
+      verified = { keys: {}, ...next, pid: pidNow, others: { ...rest, [mine.pid]: mine } };
+    }
+    if (verified.checkedAt && !a.library?.newerDriver) try { saveVerified(folder, verified); } catch {}
+  };
   let saidGated = false;
   let connectedAt = 0;   // when this connection began: a write-only value remembered before it is not the device's now
   a.connect = async function (...args) {
@@ -745,15 +768,16 @@ export function guard(a, folder, mark, deps = null) {
     if (!ok) return ok;
     // the model connected now, for write-only trust (per vid:pid)
     try { pidNow = (await connectedPid(a, null))?.toLowerCase() || null; } catch { pidNow = null; }
+    useModel();
     if (ownDevice(a) || a.asleep) { relabel(); return ok; }
     try {
       relabel();   // a driver whose settings depend on the model connected (Corsair) lists them only now
       let info = {};
       try { info = (await inTime(a.info(), 'reading its info')) || {}; } catch {}
-      if (!pidNow) { try { pidNow = (await connectedPid(a, async () => info))?.toLowerCase() || null; relabel(); } catch {} }
+      if (!pidNow) { try { pidNow = (await connectedPid(a, async () => info))?.toLowerCase() || null; useModel(); relabel(); } catch {} }
       await noteConnected(a, folder, info);
-      const plan = planNow(info);
-      if (plan) await runCheck(plan.only);
+      const plan = planNow(info), back = plan && !plan.only ? [] : await cameBack();
+      if (plan || back.length) await runCheck(plan && !plan.only ? null : [...new Set([...(plan?.only || []), ...back])]);
       if (a.library.turnOn && !saidGated) {
         saidGated = true;
         const d = await depsNow();
@@ -769,7 +793,8 @@ export function guard(a, folder, mark, deps = null) {
     if (ownDevice(a)) return { ran: false, why: 'DeviceHub\'s own devices are never self-checked' };
     const turned = openKeys();
     if (!turned.length) return { ran: false, why: 'its settings are not turned on yet: press Turn on settings first' };
-    const open = turned.filter((k) => !verified.keys?.[k]?.ok && !verified.keys?.[k]?.skip);
+    const back = verified.checkedAt ? await cameBack() : [];
+    const open = turned.filter((k) => back.includes(k) || (!verified.keys?.[k]?.ok && !verified.keys?.[k]?.skip));
     if (verified.checkedAt && !open.length) return { ran: false, why: 'every setting already passed its check' };
     return runCheck(verified.checkedAt ? open : turned);
   };
@@ -779,15 +804,18 @@ export function guard(a, folder, mark, deps = null) {
     const at = (deps?.now ? deps.now() : new Date()).toISOString();
     if (anyGated() || !mark.settingsOn?.at) {
       // the keys on its page now: a setting learned since (loaded at a later restart) is not turned on by this press
-      mark.settingsOn = { at, keys: [...new Set((Array.isArray(a.settings) ? a.settings : []).map((s) => s.key))] };
-      try { saveMark(folder, { settingsOn: mark.settingsOn }); } catch (e) { delete mark.settingsOn; relabel(); return { ran: false, on: false, why: `it could not be saved (${e.message}), so nothing was turned on` }; }
+      // and those an earlier press turned on: another model on this driver lists other settings (27 Dec 2026)
+      const before = mark.settingsOn;
+      mark.settingsOn = { at, keys: [...new Set([...(pressedKeys(folder, mark)?.keys || []).filter((k) => !needsTurnOn(mark, false, k)), ...(Array.isArray(a.settings) ? a.settings : []).map((s) => s.key)])] };
+      try { saveMark(folder, { settingsOn: mark.settingsOn }); } catch (e) { if (before) mark.settingsOn = before; else delete mark.settingsOn; relabel(); return { ran: false, on: false, why: `it could not be saved (${e.message}), so nothing was turned on` }; }
       relabel();
       const d = await depsNow();
       d.log?.(`${a.title}: settings turned on. ${TURN_ON_LINE}`, 'info', a.id);
     }
     let info = {};
     try { info = (await inTime(a.info(), 'reading its info')) || {}; } catch {}
-    const plan = planNow(info);
+    const back = await cameBack();
+    const plan = planNow(info) || (back.length ? { only: back } : null);
     if (!plan && !openKeys().length && a.settings.some(isWriteOnly)) return { ran: false, on: true, why: "its settings are write-only: press Try it on each one to check it by eye" };
     if (!plan) return { ran: false, on: true, why: 'nothing needed checking: the settings already passed their check' };
     return { on: true, ...(await runCheck(plan.only)) };

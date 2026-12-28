@@ -324,6 +324,9 @@ async function set(id, feature, value, { live = false, fromQueue = false } = {})
   if (!r.ok || back !== value) { cache.at = 0; throw new Error(r.ok ? `the monitor reads ${back} instead of ${value}` : 'the monitor did not answer the read-back'); }
   // the confirmed value goes into the saved reading, so the next step does not wait for a fresh read of every monitor
   if (m[feature]) m[feature] = { ...m[feature], value: back };
+  // a background read that was running meanwhile made a new list, with the value from before this change
+  const fresh = cache.list?.find((x) => x.id === id);
+  if (fresh && fresh !== m) { if (fresh[feature]) fresh[feature] = { ...fresh[feature], value: back }; if (presetSwitched && fresh.colorPreset) fresh.colorPreset = { ...fresh.colorPreset, value: to }; }
   const seen = lastSeen.get(id); if (seen?.[feature]) lastSeen.set(id, { ...seen, [feature]: { ...seen[feature], value: back } });
   return { name: m.name, feature, value: back, presetSwitched };
 }
@@ -347,7 +350,9 @@ async function setBuiltIn(m, feature, value, live) {
 const answersNow = async (id) => { const now = await list(true).catch(() => null); const x = now?.find((y) => y.id === id); return !!x && !!x.ddc && !x.away; };
 
 function wait(m, feature, value) {
-  (waiting[m.id] ||= {})[feature] = value;
+  // set again: moved to the end, so the changes go out in the order they were made (a preset picked last stays last)
+  delete (waiting[m.id] ||= {})[feature];
+  waiting[m.id][feature] = value;
   queueBackedUp.delete(m.id); tries.delete(`${m.id}|${feature}`);   // a new change made while off: backed up and tried afresh
   saveWaiting(); keepTrying();
   // shown as made at once (the saved reading is patched; lastSeen keeps what the monitor really has)

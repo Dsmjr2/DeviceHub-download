@@ -10,6 +10,7 @@ import { fileURLToPath } from 'url';
 import * as bl from '../helpers/board-lights.mjs';
 import * as inst from '../helpers/installers.mjs';
 import * as uac from '../helpers/uac.mjs';
+import { PS_ERROR } from '../helpers/uac-declined.js';
 uac.options.root = fs.mkdtempSync(path.join(os.tmpdir(), 'dh-uac-bl-'));   // the prompt log goes to TEMP
 import { boardView, ADD_LABEL, REMOVE_LABEL, DEMO_BOARD } from '../public/core/board-lights.js';
 import { lightRows, boardRow, planSetup } from '../public/core/setup-list.js';
@@ -74,7 +75,7 @@ check(!/PawnIO/i.test(R), 'remove never touches PawnIO');
   check(old.startsWith('function Drop-Old') && old.includes('Where-Object { $_.Execute -ne $oldExe }') && old.includes('$_.Path -ieq $oldExe') && !/Remove-Item/.test(old), 'Drop-Old: only that task running only that file, only that OpenRGB, no folder deleted');
   check(bl.setupScript().includes('  Drop-Old; Drop-Task; Stop-Board') && R.includes('  Drop-Old; Drop-Task; Stop-Board'), 'Add and Remove both take the older task away first');
 }
-check(bl.elevateCommand === "try { $p = Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -ArgumentList '-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand',$env:DH_SCRIPT -PassThru -Wait -ErrorAction Stop; \"exit|$($p.ExitCode)\" } catch { \"error|$($_.Exception.Message)\" }", 'Windows\' own admin prompt (RunAs); the script passed encoded, never as a file');
+check(bl.elevateCommand === "try { $p = Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -ArgumentList '-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand',$env:DH_SCRIPT -PassThru -Wait -ErrorAction Stop; \"exit|$($p.ExitCode)\" } catch { " + PS_ERROR + " }", 'Windows\' own admin prompt (RunAs); the script passed encoded, never as a file');
 
 // ---------- stand-ins ----------
 const pc = {};

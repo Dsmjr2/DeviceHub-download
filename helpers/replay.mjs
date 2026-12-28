@@ -81,6 +81,7 @@ export const OBS_BIN = path.join(PF, 'obs-studio', 'bin', '64bit');
 export const OBS_EXE = path.join(OBS_BIN, 'obs64.exe');
 const CFG = path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'obs-studio');
 export const clipsFolder = () => path.join(os.homedir(), 'Videos', 'DeviceHub replays');
+const RETRY_MS = 60000;  // after three failed starts in a row, one try a minute
 const GONE_MS = 20000;   // the game gone this long: OBS is stopped (a game restarting itself is not a quit)
 
 // ---------------------------------------------------------------- OBS's ini files (kept as they are, BOM included)
@@ -163,6 +164,8 @@ export const realOs = {
     resolve(String(out || '').split(/\r?\n/).map((l) => /^"obs64\.exe","(\d+)"/i.exec(l)?.[1]).filter(Boolean).map(Number));
   })),
   start: (args) => { const p = spawn(OBS_EXE, args, { cwd: OBS_BIN, detached: true, stdio: 'ignore', windowsHide: false }); p.unref(); return p.pid; },
+  // when a process started (ms), to tell the OBS DeviceHub started from a later one that got the same number
+  startedAt: (pid) => new Promise((resolve) => execFile('powershell.exe', ['-NoProfile', '-Command', `([DateTimeOffset](Get-Process -Id ${Number(pid)} -ErrorAction Stop).StartTime).ToUnixTimeMilliseconds()`], { windowsHide: true, timeout: 20000 }, (e, out) => resolve(e ? null : Number(String(out).trim()) || null))),
   // a polite close (the window's close, as its X), then, only if it is still there after the wait, the end
   close: (pid, force = false) => new Promise((resolve) => execFile('taskkill', ['/PID', String(pid), ...(force ? ['/F'] : [])], { windowsHide: true }, () => resolve())),
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
@@ -171,10 +174,10 @@ export const realOs = {
   clearCrashMarks: (cfg) => { const d = path.join(cfg, '.sentinel'); try { for (const f of fs.readdirSync(d)) if (/^run_[0-9a-f-]{36}$/i.test(f)) fs.rmSync(path.join(d, f), { force: true }); } catch {} },
   // the clips folder: [{ name, size, at }]
   listClips: (dir) => { try { return fs.readdirSync(dir).map((name) => { const s = fs.statSync(path.join(dir, name)); return { name, size: s.size, at: s.mtimeMs }; }); } catch { return []; } },
-  // to the Recycle Bin (not deleted: the person can still get a clip back)
+  // to the Recycle Bin (not deleted: the person can still get a clip back); the names go over as base64, so é stays é
   recycle: (files) => new Promise((resolve) => execFile('powershell.exe', ['-NoProfile', '-Command',
-    'Add-Type -AssemblyName Microsoft.VisualBasic; foreach ($f in $input) { if ($f) { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($f, "OnlyErrorDialogs", "SendToRecycleBin") } }'],
-  { windowsHide: true, timeout: 60000 }, (e) => resolve(!e)).stdin.end(files.join('\n'))),
+    'Add-Type -AssemblyName Microsoft.VisualBasic; foreach ($b in $input) { if ($b) { $f = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b)); [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($f, "OnlyErrorDialogs", "SendToRecycleBin") } }'],
+  { windowsHide: true, timeout: 60000 }, (e) => resolve(!e)).stdin.end(files.map((f) => Buffer.from(f, 'utf8').toString('base64')).join('\n'))),
   programs: () => new Promise((resolve) => execFile('tasklist', ['/FO', 'CSV', '/NH'], { windowsHide: true }, (e, out) => resolve(String(out || '').split(/\r?\n/).map((l) => /^"([^"]+)"/.exec(l)?.[1]).filter(Boolean)))),
   // 'taken' when another program holds these keys through Windows (RegisterHotKey), 'free', or 'unknown'
   probeHotkey: (k) => new Promise((resolve) => {
@@ -185,10 +188,23 @@ export const realOs = {
   }),
 };
 
-export function createReplay({ root, sys = realOs, cfg = CFG, settings, saveSettings, log = () => {}, now = () => Date.now(), folder = clipsFolder, ram = () => os.totalmem() }) {
+export function createReplay({ root, sys = realOs, cfg = CFG, settings, saveSettings, log = () => {}, now = () => Date.now(), folder = clipsFolder, ram = () => os.totalmem(), mark = { read: () => null, write: () => {} } }) {
   const wsFile = path.join(cfg, 'plugin_config', 'obs-websocket', 'config.json');
   const profileDir = path.join(cfg, 'basic', 'profiles', PROFILE.replace(/ /g, '_'));
   const st = { phase: 'idle', game: null, ours: null, startedBuffer: false, lastClip: null, error: null, goneSince: null, busy: false, ticks: 0, closes: [], gaveUp: false, cleanedAt: 0, keys: null };
+  // the OBS DeviceHub started is written down (mark), so after a crash and restart it is known again and closed with
+  // the game, not taken for one the person opened (27 Dec 2026)
+  const ours = (pid, game = null) => { st.ours = pid; try { mark.write(pid ? { pid, at: now(), game } : null); } catch {} };
+  async function reclaim() {
+    if (st.looked) return;
+    st.looked = true;
+    let m = null;
+    try { m = mark.read(); } catch {}
+    if (!m?.pid || st.phase === 'recording') return;
+    const born = (await sys.obsPids()).includes(m.pid) ? await sys.startedAt(m.pid) : null;
+    if (born && Math.abs(born - m.at) < 15000) Object.assign(st, { phase: 'recording', ours: m.pid, startedBuffer: true, game: m.game || 'your PC' });
+    else ours(null);
+  }
   const wsConf = () => { try { return JSON.parse(sys.read(wsFile)); } catch { return null; } };
   const ws = async () => { const c = wsConf(); if (!c?.server_enabled) throw new Error('OBS remote control is off: turn instant replay off and on again with OBS closed'); return sys.connect({ port: c.server_port || 4455, password: c.auth_required ? c.server_password || '' : '' }); };
 
@@ -229,7 +245,7 @@ export function createReplay({ root, sys = realOs, cfg = CFG, settings, saveSett
   // closed again, so it is never left running (and later taken for one the person opened)
   async function start(game) {
     try { return await startOnce(game); } catch (e) {
-      if (st.ours) { try { await sys.close(st.ours, true); } catch {} st.ours = null; }
+      if (st.ours) { try { await sys.close(st.ours, true); } catch {} ours(null); }
       throw e;
     }
   }
@@ -237,7 +253,7 @@ export function createReplay({ root, sys = realOs, cfg = CFG, settings, saveSett
     const pids = await sys.obsPids();
     let api;
     if (pids.length) {
-      st.ours = null;
+      ours(null);
       api = await ws();
     } else {
       // the scene collection exists after the first start; before that OBS opens its last one and it is made below
@@ -246,7 +262,7 @@ export function createReplay({ root, sys = realOs, cfg = CFG, settings, saveSett
       // Safe Mode?" and waits for a click, with its remote control off (3 Nov 2026; the --disable-shutdown-check flag is
       // gone in OBS 33). It knows from the run markers it leaves in .sentinel\: with no OBS running, they are old ones
       sys.clearCrashMarks?.(cfg);
-      st.ours = sys.start(['--profile', PROFILE, ...(known ? ['--collection', COLLECTION] : []), '--minimize-to-tray', '--disable-missing-files-check', '--disable-updater']);
+      ours(sys.start(['--profile', PROFILE, ...(known ? ['--collection', COLLECTION] : []), '--minimize-to-tray', '--disable-missing-files-check', '--disable-updater']), game);
       for (let i = 0; i < 40 && !api; i++) { await sys.sleep(500); try { api = await ws(); } catch {} }
       if (!api) throw new Error('OBS did not start its remote control within 20 s');
       // OBS answers "not ready" (207) while it is still loading its scenes: asked again until it is
@@ -289,8 +305,12 @@ export function createReplay({ root, sys = realOs, cfg = CFG, settings, saveSett
     const api = await ws();
     try {
       const saved = new Promise((resolve) => { const off = api.on('ReplayBufferSaved', (d) => { off(); resolve(d.savedReplayPath); }); setTimeout(() => resolve(null), 15000); });
+      // OBS's last clip before this one: when no "saved" message comes, only a different one is this clip
+      const last = async () => (await api.call('GetLastReplayBufferReplay').catch(() => ({}))).savedReplayPath || null;
+      const old = await last();
       await api.call('SaveReplayBuffer');
-      const file = (await saved) || (await api.call('GetLastReplayBufferReplay').catch(() => ({}))).savedReplayPath || null;
+      let file = await saved;
+      if (!file) { const newest = await last(); if (newest !== old) file = newest; }
       if (file) { st.lastClip = { file, at: new Date(now()).toISOString() }; log(`Replay saved: ${path.basename(file)}`, 'good'); }
       cleanup().catch(() => {});
       return { file };
@@ -308,7 +328,8 @@ export function createReplay({ root, sys = realOs, cfg = CFG, settings, saveSett
       for (let i = 0; i < 20 && (await sys.obsPids()).length; i++) await sys.sleep(500);
       for (const pid of await sys.obsPids()) await sys.close(pid, true);
     }
-    Object.assign(st, { phase: 'idle', game: null, ours: null, startedBuffer: false, goneSince: null });
+    ours(null);
+    Object.assign(st, { phase: 'idle', game: null, startedBuffer: false, goneSince: null });
     if (was) log(`Instant replay off: ${why}`, 'info');
   }
 
@@ -317,14 +338,22 @@ export function createReplay({ root, sys = realOs, cfg = CFG, settings, saveSett
     if (st.busy) return;
     st.busy = true;
     try {
+      await reclaim();
       if (!settings().on || !sys.installed()) { if (st.phase === 'recording') await stop('instant replay was turned off'); return; }
       // "always": the buffer runs whenever DeviceHub does, a game or not
       if (!game && settings().when === 'always') game = 'your PC';
-      if (!game) st.gaveUp = false;   // a new game gets a fresh try
+      if (!game || (st.failed && st.failed.game !== game)) { st.gaveUp = false; st.failed = null; }   // a new game gets a fresh try
       if (now() - st.cleanedAt >= CLEAN_MS) await cleanup();
       if (game && st.phase !== 'recording') {
         if (st.gaveUp) return;
-        try { await start(game); } catch (e) { st.error = e.message; st.phase = 'idle'; log(`Instant replay could not start: ${e.message}`, 'bad'); }
+        // three tries in a row, then one a minute; the same reason is logged once per game
+        const f = st.failed;
+        if (f && f.n >= 3 && now() - f.at < RETRY_MS) return;
+        try { await start(game); st.failed = null; } catch (e) {
+          st.error = e.message; st.phase = 'idle';
+          if (f?.why !== e.message) log(`Instant replay could not start: ${e.message}`, 'bad');
+          st.failed = { game, n: (f?.n || 0) + 1, at: now(), why: e.message };
+        }
         return;
       }
       if (st.phase === 'recording') {
@@ -333,7 +362,8 @@ export function createReplay({ root, sys = realOs, cfg = CFG, settings, saveSett
         if (st.ticks % CHECK_EVERY === 0 && !(await sys.obsPids()).length) {
           st.closes = [...st.closes.filter((t) => now() - t < 600000), now()];
           const g = st.game;
-          Object.assign(st, { phase: 'idle', ours: null, startedBuffer: false, goneSince: null });
+          ours(null);
+          Object.assign(st, { phase: 'idle', startedBuffer: false, goneSince: null });
           if (st.closes.length > 3) { st.gaveUp = true; st.error = 'OBS closed 4 times in 10 minutes, so it is not started again until the next game.'; log(`Instant replay stopped: ${st.error}`, 'bad'); }
           else log(`OBS closed while recording ${g}: starting it again`, 'bad');
           return;
@@ -349,6 +379,7 @@ export function createReplay({ root, sys = realOs, cfg = CFG, settings, saveSett
   }
 
   async function set(b) {
+    await reclaim();
     const cur = { ...DEFAULTS, ...settings() }, next = { ...cur };
     const bad = (what) => { throw Object.assign(new Error(what), { code: 400 }); };
     if (b.seconds != null) { if (!LENGTHS.includes(Number(b.seconds))) bad(`seconds: one of ${LENGTHS.join(', ')}`); next.seconds = Number(b.seconds); }

@@ -87,6 +87,7 @@ async function post(url, body) {
   return j;
 }
 
+let errorAt = 0;
 async function load() {
   try {
     if (isDemo()) { const s = await getJson('/api/wallpapers/starters'); data = { dir: 'Pictures\\DeviceHub Wallpapers', items: s.items, windows: true, demo: true }; }
@@ -95,7 +96,7 @@ async function load() {
     if (data.previousKept && !windowsLine) windowsLine = { text: 'DeviceHub set your wallpaper.', putBack: true };
     // 31 Oct 2026: the wallpaper was changed in Windows since (or can no longer be put back): no Undo button left over
     else if (!data.previousKept && windowsLine?.putBack) windowsLine = { ...windowsLine, putBack: false };
-  } catch (e) { error = e.message; }
+  } catch (e) { error = e.message; errorAt = Date.now(); }
   rerender();
 }
 
@@ -281,7 +282,7 @@ export default {
       if (search != null) { const s = document.querySelector('.wp-search'); s?.focus(); s?.setSelectionRange(search, search); }
       document.querySelector('.wp-tile.asking .btn.danger')?.focus({ preventScroll: true });
     };
-    if (!data && !error) queueMicrotask(load);
+    if (!data && (!error || Date.now() - errorAt > 3000)) queueMicrotask(load);   // a failed read is tried again
     const items = shown();
     const total = items.reduce((s, x) => s + x.bytes, 0);
     const line = (x, cls = '') => x ? h('div', { class: `wp-line ${cls} ${x.bad ? 'bad' : ''}`, role: 'status' }, x.text) : null;

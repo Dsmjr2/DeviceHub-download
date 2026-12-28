@@ -157,6 +157,7 @@ export async function connect(id, prompt = false) {
     try {
       const ok = await d.adapter.connect(prompt);
       if (!ok) { set(id, { status: 'missing' }); return false; }
+      forgetOther(id);
       // Stay "connecting" until the first full read is done, so no page shows a connected device with empty values.
       await refreshUnlocked(id, { first: true });
       if (devices[id].status === 'connecting') set(id, { status: devices[id].error ? 'error' : 'connected' });
@@ -382,12 +383,30 @@ function queue(id, key, value, { label = key, display = value, noLog } = {}) {
   // changed again: moved to the end, so the changes are applied in the order they were made (31 Oct 2026: a DPI stage
   // picked before the stage count it needs was written first, and refused)
   delete (waiting[id] ||= {})[key];
-  waiting[id][key] = { value, label, display: String(display), at: Date.now() };
+  waiting[id][key] = { value, label, display: String(display), at: Date.now(), ...(devices[id].adapter.deviceKey ? { of: devices[id].adapter.deviceKey } : {}) };
   saveWaiting();
   const d = devices[id];
   set(id, { values: { ...d.values, [key]: value }, waiting: waitingList(id) });
   if (!noLog) log(`${label} → ${display} (applied when the ${d.adapter.kind.toLowerCase()} is back)`, 'info', id);
   return value;
+}
+// The headset slot can hold another headset than before (adapter.deviceKey: its USB id): what waits for, and Undo of,
+// the one that was here are dropped, never applied to this one (27 Dec 2026: a volume of 90% meant for one headset was
+// set on the next one plugged in)
+const undoOf = {};
+function forgetOther(id) {
+  const d = devices[id], key = d.adapter.deviceKey;
+  if (!key) return;
+  const lost = Object.entries(waiting[id] || {}).filter(([, c]) => c.of && c.of !== key);
+  for (const [k] of lost) delete waiting[id][k];
+  if (lost.length) {
+    if (!Object.keys(waiting[id]).length) delete waiting[id];
+    saveWaiting();
+    log(`${lost.map(([, c]) => `${c.label} → ${c.display}`).join(', ')}: not applied, it was for another headset`, 'info', id);
+    set(id, { waiting: waitingList(id) });
+  }
+  if (undoOf[id] && undoOf[id] !== key) { delete undoStack[id]; d.undo = null; }
+  undoOf[id] = key;
 }
 const flushing = {};
 async function flushWaiting(id) {
@@ -496,7 +515,17 @@ export function writeBatch(id, items, why) {
 
 async function writeUnlocked(id, key, value, { label = key, display = value, silent, backedUp, noLog, quietFail, live, fromQueue, noUndo } = {}) {
   const d = devices[id];
-  if (d.status !== 'connected') throw new Error(`${d.adapter.title} is not connected`);
+  if (d.status !== 'connected') {
+    // fell asleep while this change waited its turn behind another one: it waits like that one does, so the newest
+    // value is the one applied (27 Dec 2026)
+    if (env.agent && !demo && !live && !fromQueue && !quietFail && ['asleep', 'missing'].includes(d.status) && Object.keys(d.values || {}).length) {
+      const was = noUndo || backedUp ? undefined : beforeOf(id, key, false);
+      queue(id, key, value, { label, display, noLog });
+      if (was !== undefined) { recordUndo(id, key, was, value, label); emit(id); }
+      return value;
+    }
+    throw new Error(`${d.adapter.title} is not connected`);
+  }
   // what Undo puts back: recorded for a change made on the page (not a batch, a waiting change or a drag step)
   const before = backedUp || fromQueue || noUndo ? undefined : beforeOf(id, key, live);
   const t = silent ? null : slowToast(`${d.adapter.title}: ${label} → ${display}`);

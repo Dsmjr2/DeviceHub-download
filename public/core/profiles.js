@@ -61,10 +61,20 @@ export const PROFILE_COLORS = ['#c47b55', '#8299a8', '#9d8ca6', '#86a77f', '#b39
 
 // Demo mode keeps profiles in memory so it never touches the real profiles.json.
 let demoList = null;
-export async function loadProfiles() {
+// readProfiles throws when the list cannot be read; loadProfiles then gives [] (only for showing or searching).
+// Anything that saves, or decides from the list, reads with readProfiles (27 Dec 2026: a failed read shown as "No
+// profiles yet" let the next save write one profile over all of them).
+export async function readProfiles() {
   if (isDemo()) return (demoList ||= [{ name: 'Demo: aim training', color: PROFILE_COLORS[1], devices: { mouse: { dpiStage: 1, pollingRate: 8000 } } }]);
-  try { return await env.api('/api/profiles'); } catch { return []; }
+  const list = await env.api('/api/profiles');
+  if (!Array.isArray(list)) throw new Error('the profiles could not be read');
+  return list;
 }
+export const loadProfiles = () => readProfiles().catch(() => []);
+// One change to the profiles as they are saved now, never to a copy read earlier (27 Dec 2026: a setup file loaded, or
+// profiles from another PC or window, were written over by the list this window had kept). fn gets the list and
+// returns the new one, or throws to save nothing.
+export async function changeProfiles(fn) { const next = fn(await readProfiles()); await saveProfiles(next); return next; }
 export async function saveProfiles(list) {
   if (isDemo()) { demoList = list; return; }
   await env.api('/api/profiles', list);

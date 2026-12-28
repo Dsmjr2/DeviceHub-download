@@ -36,6 +36,7 @@ import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
 import crypto from 'crypto';
 import * as inst from './installers.mjs';
+import { PS_ERROR, declined, plain } from './uac-declined.js';
 import { UAC_LINE, UAC_WAIT_MS, record as recordUac, declinedText, unansweredText } from './uac.mjs';
 
 const require = createRequire(import.meta.url);
@@ -139,7 +140,7 @@ export function removeScript({ result = RESULT } = {}) {
 // the two lines put in front of the script on the admin side (uacMarks): a "cancel" file means DeviceHub stopped
 // waiting (exit 4, nothing done); else the "started" file says the box was answered Yes
 export const uacMarks = ({ started, cancel }) => [`if (Test-Path -LiteralPath ${q(cancel)}) { exit 4 }`, `Set-Content -LiteralPath ${q(started)} -Value 'started' -Encoding UTF8 -ErrorAction SilentlyContinue`].join('\r\n');
-export const elevateCommand = "try { $p = Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -ArgumentList '-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand',$env:DH_SCRIPT -PassThru -Wait -ErrorAction Stop; \"exit|$($p.ExitCode)\" } catch { \"error|$($_.Exception.Message)\" }";
+export const elevateCommand = "try { $p = Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -ArgumentList '-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand',$env:DH_SCRIPT -PassThru -Wait -ErrorAction Stop; \"exit|$($p.ExitCode)\" } catch { " + PS_ERROR + " }";
 
 // ---- the parts that touch Windows or the network, swappable for tests (tests/board-lights.mjs) ----
 const ps = (cmd, ms = 20000) => new Promise((resolve) => execFile('powershell.exe', ['-NoProfile', '-Command', cmd], { windowsHide: true, timeout: ms }, (err, out) => resolve(String(out || '').trim())));
@@ -166,7 +167,7 @@ export const deps = {
     return new Promise((resolve) => execFile('powershell.exe', ['-NoProfile', '-Command', elevateCommand], { windowsHide: true, timeout: 600000, ...(signal ? { signal } : {}), env: { ...process.env, DH_SCRIPT: Buffer.from(full, 'utf16le').toString('base64') } }, (err, out) => {
       const [kind, ...rest] = String(out || '').trim().split('|'), msg = rest.join('|');
       if (kind === 'exit') resolve({ ok: Number(msg) === 0, code: Number(msg) });
-      else resolve({ ok: false, declined: /cancel/i.test(msg), error: msg || err?.message || 'Windows did not start it' });
+      else resolve({ ok: false, declined: declined(msg), error: plain(msg) || err?.message || 'Windows did not start it' });
     }));
   },
   writeFile: (f, text) => { try { fs.writeFileSync(f, text); } catch {} },

@@ -20,6 +20,8 @@ fs.writeFileSync(path.join(T, 'data', 'game-mode.json'), JSON.stringify({ games:
 const B = (name, data, ageMs) => { const f = path.join(T, 'backups', name); fs.writeFileSync(f, JSON.stringify(data)); const t = (Date.now() - ageMs) / 1000; fs.utimesSync(f, t, t); };
 B('headset-old.json', { led: '#111111' }, 3 * 86400000);
 B('headset-new.json', { led: '#222222' }, 86400000);
+B('fan-one.json', { device: 'fan', speed: 1 }, 86400000);
+B('fan-club-one.json', { device: 'fan-club', speed: 9 }, 3600000);   // another device whose name starts the same
 
 const weekly = await import(pathToFileURL(path.join(T, 'helpers', 'weekly-setup.mjs')).href);
 const fails = [];
@@ -33,6 +35,8 @@ const core = {
     mouse: { status: 'connected', adapter: { title: 'Mouse' } },
     headset: { status: 'missing', adapter: { title: 'HS80' } },
     keyboard: { status: 'connected', adapter: { title: 'P75' } },
+    'my-pad': { status: 'connected', adapter: { title: 'Pad', plugin: true } },
+    fan: { status: 'missing', adapter: { title: 'Fan', plugin: true } },
   },
   async backupNow(id) {
     if (id === 'keyboard' && core.kbFails) throw new Error('read failed');
@@ -51,9 +55,10 @@ try {
   check(j.kind === 'devicehub-setup' && j.weekly === true, 'the same kind of file Save setup file makes');
   check(j.devices.mouse?.fresh === 'mouse' && j.devices.keyboard?.fresh === 'keyboard', 'connected devices read fresh');
   check(j.devices.headset?.led === '#222222', 'an unplugged device from its newest backup');
+  check(j.devices['my-pad']?.fresh === 'my-pad' && j.devices.fan?.speed === 1, `added devices are in it, each from its own backup (${JSON.stringify(j.devices.fan)})`);
   check(j.profiles[0]?.name === 'Gaming' && j.sound.settings.artStyle === 'live' && j.games?.length === 1, 'profiles, sound settings and Game mode games carried');
   check(!('gameSettings' in j), 'no game settings in a copy that is not the owner\'s');
-  check(logs.some(([t, k]) => /from the newest backup: HS80/.test(t) && k === 'good'), 'one Activity line naming the device taken from a backup');
+  check(logs.some(([t, k]) => /from the newest backup: HS80, Fan/.test(t) && k === 'good'), 'one Activity line naming the device taken from a backup');
 
   check((await weekly.saveIfDue(core, log)) === null, 'not due again within the week');
 

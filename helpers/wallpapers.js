@@ -354,7 +354,7 @@ function create(opts = {}) {
   // GET /api/wallpapers, GET /api/wallpapers/file?name=, and the POSTs below; changes are POSTs only (server.js's rule)
   async function handle(url, req, res, send, readBody) {
     const p = url.pathname, GET = req.method === 'GET', POST = req.method === 'POST';
-    const fail = (e) => send(res, e.code || 400, { error: e.message });
+    const fail = (e) => send(res, Number.isInteger(e.code) ? e.code : 400, { error: ['EBUSY', 'EPERM', 'EACCES'].includes(e.code) ? 'Another program is using that picture. Close it and try again.' : e.message });   // Windows' own errors have a word for a code
     try {
       if (p === '/api/wallpapers' && GET) {
         const undo = platform === 'win32' && await canUndo(), kept = undo ? readPrevious() : null;

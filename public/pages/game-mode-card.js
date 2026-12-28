@@ -12,13 +12,21 @@ import { snapDpi } from '../devices/pulsar.js';
 const KEEP = '';
 const POLLS = [125, 250, 500, 1000, 2000, 4000, 8000];
 const st = { games: null, status: null, installed: null, apps: null, eq: null, screens: null, picking: false, typed: '', note: {}, error: '' };
-let redrawFn = () => {};
+let redrawFn = () => {}, loading = false, failedAt = 0, again = 0;
 const redraw = () => redrawFn();
 
+let page = '';   // the page the card is on, read again only while it is open
 async function load() {
+  if (loading) return;
   if (isDemo()) { st.games = []; st.installed = []; st.eq = []; st.screens = []; return redraw(); }
-  try { const r = await env.api('/api/game-mode'); st.games = r.games || []; st.status = r.status; } catch (e) { st.games = []; st.error = e.message; }
+  // a failed read is not an empty list (27 Dec 2026: the next game added was then saved alone, over all the others): the
+  // games stay unknown, nothing can be added, and it is read again
+  loading = true;
+  try { const r = await env.api('/api/game-mode'); st.games = r.games || []; st.status = r.status; st.error = ''; }
+  catch (e) { st.error = `Games not read: ${e.message}`; failedAt = Date.now(); clearTimeout(again); again = setTimeout(() => { if (st.games === null && location.hash === page) load(); }, 5000); }
+  finally { loading = false; }
   redraw();
+  if (st.games === null) return;
   try { const r = await env.api('/api/eq'); st.eq = r.engine === 'eqapo' ? (r.presets || []).map((p) => ({ id: p.id, name: p.name })) : []; } catch { st.eq = []; }
   try { st.screens = (await env.api('/api/game-mode/now')).screens || []; } catch { st.screens = []; }
   redraw();
@@ -144,7 +152,8 @@ export function gameModeLine() {
 
 export function gameModeCard(rerender) {
   redrawFn = rerender;
-  if (st.games === null) { st.games = []; load(); }
+  page = location.hash;
+  if (st.games === null && !loading && Date.now() - failedAt > 3000) load();
   const line = gameModeLine();
   // what it is doing and what it does, once at the bottom (3 Nov 2026, Shawn: no labels around titles)
   return card([h('h2', {}, 'Game mode')],
@@ -152,5 +161,5 @@ export function gameModeCard(rerender) {
     st.error ? h('div', { class: 'bad', style: { marginTop: '8px' } }, st.error) : null,
     line ? h('p', { style: { margin: '10px 0 0' } }, h('b', {}, `${line}.`)) : null,
     h('p', { class: 'faint', style: { margin: '6px 0 0' } }, 'Changes only what you pick, and undoes it when the game closes.'),
-    st.picking ? picker() : h('div', { class: 'actions', style: { marginTop: '12px' } }, button('Add a game', openPicker, { kind: 'small', ic: 'plus' })));
+    st.games === null ? null : st.picking ? picker() : h('div', { class: 'actions', style: { marginTop: '12px' } }, button('Add a game', openPicker, { kind: 'small', ic: 'plus' })));
 }

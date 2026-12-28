@@ -17,6 +17,7 @@ import crypto from 'crypto';
 import { execFile, spawn } from 'child_process';
 import { fileURLToPath } from 'url';
 import { createRequire } from 'module';
+import { PS_ERROR, declined, plain } from './uac-declined.js';
 import { UAC_LINE, UAC_WAIT_MS, record as recordUac, declinedText, unansweredText } from './uac.mjs';
 const require = createRequire(import.meta.url);
 
@@ -165,7 +166,7 @@ export const deps = {
   // (onStarted). Not answered within waitMs (24 Oct 2026, UAC_WAIT_MS): the waiting PowerShell is stopped and the
   // answer is { started: false, unanswered: true }.
   run(file, { waitMs = UAC_WAIT_MS, onStarted = () => {} } = {}) {
-    const ps = 'try { $p = Start-Process -FilePath $env:DH_FILE -WorkingDirectory (Split-Path $env:DH_FILE) -PassThru -ErrorAction Stop; $null = $p.Handle; [Console]::Out.WriteLine("started|$($p.Id)"); [Console]::Out.Flush(); $p.WaitForExit(); "exit|$($p.ExitCode)" } catch { "error|$($_.Exception.Message)" }';
+    const ps = 'try { $p = Start-Process -FilePath $env:DH_FILE -WorkingDirectory (Split-Path $env:DH_FILE) -PassThru -ErrorAction Stop; $null = $p.Handle; [Console]::Out.WriteLine("started|$($p.Id)"); [Console]::Out.Flush(); $p.WaitForExit(); "exit|$($p.ExitCode)" } catch { ' + PS_ERROR + ' }';
     return new Promise((resolve) => {
       const p = spawn('powershell.exe', ['-NoProfile', '-Command', ps], { windowsHide: true, env: { ...process.env, DH_FILE: file } });
       let out = '', started = false, gaveUp = false;
@@ -183,7 +184,7 @@ export const deps = {
         const last = out.trim().split(/\r?\n/).filter((l) => !/^started\|/.test(l)).pop() || '';
         const [kind, ...rest] = last.split('|'), msg = rest.join('|');
         if (kind === 'exit') resolve({ started: true, exitCode: Number(msg) });
-        else resolve({ started: false, declined: /cancel/i.test(msg), error: msg || 'the installer did not start' });
+        else resolve({ started: false, declined: declined(msg), error: plain(msg) || 'the installer did not start' });
       });
     });
   },

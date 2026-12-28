@@ -7,7 +7,7 @@
 // Volume and mute are left out on purpose: they are moment-to-moment, not part of a setup.
 // Sound (19 Oct 2026): DeviceHub's EQ presets, speaker / mic curves, mic tools and its own options travel too.
 import { devices, backupNow, writeBatch, log } from './devices.js';
-import { loadProfiles, saveProfiles, PROFILE_KEYS, keyLabel } from './profiles.js';
+import { readProfiles, saveProfiles, PROFILE_KEYS, keyLabel } from './profiles.js';
 import { restorePlan } from '../pages/backups.js';
 import { mergeGames } from './setup-games.js';
 
@@ -34,7 +34,7 @@ function order(id, plan) {
 }
 
 export async function saveSetup({ wallpapers = false } = {}) {
-  const out = { kind: SETUP_KIND, version: 1, savedAt: new Date().toISOString(), devices: {}, profiles: await loadProfiles() };
+  const out = { kind: SETUP_KIND, version: 1, savedAt: new Date().toISOString(), devices: {}, profiles: await readProfiles() };
   try { out.sound = await (await fetch('/api/sound-setup')).json(); } catch {}
   try { out.extras = await (await fetch(`/api/setup-extras${wallpapers ? '?wallpapers=1' : ''}`)).json(); } catch {}
   try { const g = await (await fetch('/api/game-mode')).json(); if (Array.isArray(g.games)) out.games = g.games; } catch {}
@@ -67,7 +67,7 @@ export async function planSetup(file) {
   }
   let profiles = null;
   if (Array.isArray(file.profiles)) {
-    const now = await loadProfiles();
+    const now = await readProfiles();
     if (JSON.stringify(now) !== JSON.stringify(file.profiles)) profiles = { from: now.length, to: file.profiles.length, list: file.profiles };
   }
   // sound: one line when anything in it differs (the EQ store and DeviceHub's options)
