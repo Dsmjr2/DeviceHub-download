@@ -687,6 +687,9 @@ export function guard(a, folder, mark, deps = null) {
   a.write = async function (key, value) {
     const st = a.settings.find((x) => x.key === key);
     if (st && !writable(st)) throw new Error(`${st.label} is a reading: DeviceHub never writes it`);
+    // woken by this very change: which model it is, before it is allowed
+    if (a.asleep && typeof a.awake === 'function') try { await a.awake(); } catch {}
+    if (useModel()) relabel();
     const w = allowed(key);
     // the setting's own name in every message (31 Oct 2026: "actuationLeft was not written")
     const name = st?.label || key;
@@ -707,6 +710,12 @@ export function guard(a, folder, mark, deps = null) {
   // read(): a write-only setting's value is the last one DeviceHub wrote on this model, or null (not set by DeviceHub yet)
   a.read = async function (...args) {
     const v = await read.apply(this, args);
+    // asleep when it connected, awake now, and another model than the one checked: its own check first
+    if (!checking && !ownDevice(a) && useModel()) {
+      checking = true;
+      try { relabel(); let info = {}; try { info = (await inTime(a.info(), 'reading its info')) || {}; } catch {} await checkNow(info); }
+      catch (e) { console.log(`[my-devices] ${a.id}: self-check stopped: ${e.message}`); } finally { checking = false; }
+    }
     const list = Array.isArray(a.settings) ? a.settings.filter(isWriteOnly) : [];
     if (!list.length || !v || typeof v !== 'object') return v;
     const out = { ...v };
@@ -718,7 +727,8 @@ export function guard(a, folder, mark, deps = null) {
   // one self-check run: only = the keys to check (null = all); the result laid over what was known. Settings still
   // waiting for Turn on settings are never in it.
   const openKeys = () => a.settings.filter((s) => checkable(s) && !gated(s.key)).map((s) => s.key);
-  const runCheck = async (only) => {
+  const runCheck = async (only) => { const was = checking; checking = true; try { return await checkRun(only); } finally { checking = was; } };
+  const checkRun = async (only) => {
     const d = await depsNow();
     const version = d.version !== undefined ? d.version : versionAt(folder);
     const { log: say, selfChecked, ...rest } = d;
@@ -749,15 +759,38 @@ export function guard(a, folder, mark, deps = null) {
     try { const v = await inTime(a.read(), 'reading it'); return gone.filter((k) => v?.[k] !== undefined && v[k] !== null); } catch { return []; }
   };
   // each model has its own self-check record (27 Dec 2026: two mice on one driver, and the second was written without a
-  // check of its own): verified is the connected model's, the others' wait in verified.others by product id
+  // check of its own): verified is the connected model's, the others' wait in verified.others by its key. The key is the
+  // product id; on a receiver several models share, that id is the receiver's, so what tells the models apart is added
+  // (28 Dec 2026): the paired id (ASUS Omni, Corsair Slipstream) or where HID++ keeps its features (Logitech: each
+  // model has its own table). null while that cannot be told (asleep).
+  let paired = null, checking = false;
+  const modelKey = () => {
+    if (!pidNow || a.asleep) return null;
+    if (a.receiver === true && a.features) {
+      const f = Object.entries(a.features).map(([id, x]) => `${Number(id).toString(16)}.${x?.index}`).sort();
+      return f.length ? `${pidNow}/${f.join('-')}` : null;
+    }
+    const own = a.pairedId ?? paired;
+    return own != null ? `${pidNow}/${String(own).toLowerCase()}` : pidNow;
+  };
+  // true when another model than before is connected
   const useModel = () => {
-    if (!pidNow || verified.pid === pidNow) return;
-    if (!verified.pid) verified.pid = pidNow;   // a record from before this rule: the model connected now
+    const key = modelKey();
+    if (!key || verified.pid === key) return false;
+    // a record from before this rule says nothing about whose it is: kept only where one model is possible
+    const ids = new Set([...(meta?.pids || []), ...(a.hid?.pids || []), a.hid?.pid, ...(a.familyPids || [])].filter(Boolean).map((p) => String(p).toLowerCase()));
+    if (!verified.pid) verified = ids.size <= 1 && key === pidNow ? { ...verified, pid: key } : { keys: {}, pid: key };
     else {
-      const { others = {}, ...mine } = verified, { [pidNow]: next, ...rest } = others;
-      verified = { keys: {}, ...next, pid: pidNow, others: { ...rest, [mine.pid]: mine } };
+      const { others = {}, ...mine } = verified, { [key]: next, ...rest } = others;
+      verified = { keys: {}, ...next, pid: key, others: { ...rest, [mine.pid]: mine } };
     }
     if (verified.checkedAt && !a.library?.newerDriver) try { saveVerified(folder, verified); } catch {}
+    return true;
+  };
+  // the check this connection needs: the settings turned on and not checked yet, and those reported again
+  const checkNow = async (info) => {
+    const plan = planNow(info), back = plan && !plan.only ? [] : await cameBack();
+    if (plan || back.length) await runCheck(plan && !plan.only ? null : [...new Set([...(plan?.only || []), ...back])]);
   };
   let saidGated = false;
   let connectedAt = 0;   // when this connection began: a write-only value remembered before it is not the device's now
@@ -768,22 +801,25 @@ export function guard(a, folder, mark, deps = null) {
     if (!ok) return ok;
     // the model connected now, for write-only trust (per vid:pid)
     try { pidNow = (await connectedPid(a, null))?.toLowerCase() || null; } catch { pidNow = null; }
+    paired = null;
     useModel();
     if (ownDevice(a) || a.asleep) { relabel(); return ok; }
+    checking = true;
     try {
       relabel();   // a driver whose settings depend on the model connected (Corsair) lists them only now
       let info = {};
       try { info = (await inTime(a.info(), 'reading its info')) || {}; } catch {}
-      if (!pidNow) { try { pidNow = (await connectedPid(a, async () => info))?.toLowerCase() || null; useModel(); relabel(); } catch {} }
+      paired = info['Paired device id'] || null;
+      if (!pidNow) try { pidNow = (await connectedPid(a, async () => info))?.toLowerCase() || null; } catch {}
+      if (useModel()) relabel();
       await noteConnected(a, folder, info);
-      const plan = planNow(info), back = plan && !plan.only ? [] : await cameBack();
-      if (plan || back.length) await runCheck(plan && !plan.only ? null : [...new Set([...(plan?.only || []), ...back])]);
+      await checkNow(info);
       if (a.library.turnOn && !saidGated) {
         saidGated = true;
         const d = await depsNow();
         d.log?.(`${a.title}: reads work; its settings stay read-only until you press Turn on settings on its page. ${TURN_ON_LINE}`, 'info', a.id);
       }
-    } catch (e) { console.log(`[my-devices] ${a.id}: self-check stopped: ${e.message}`); }
+    } catch (e) { console.log(`[my-devices] ${a.id}: self-check stopped: ${e.message}`); } finally { checking = false; }
     return ok;
   };
   // the person's "Check again": the failed and waiting settings now (all of them if nothing passed or nothing was
@@ -791,9 +827,11 @@ export function guard(a, folder, mark, deps = null) {
   // for Turn on settings.
   a.recheck = async function () {
     if (ownDevice(a)) return { ran: false, why: 'DeviceHub\'s own devices are never self-checked' };
+    if (useModel()) relabel();   // another model woke since the last read
     const turned = openKeys();
     if (!turned.length) return { ran: false, why: 'its settings are not turned on yet: press Turn on settings first' };
-    const back = verified.checkedAt ? await cameBack() : [];
+    checking = true;
+    let back; try { back = verified.checkedAt ? await cameBack() : []; } finally { checking = false; }
     const open = turned.filter((k) => back.includes(k) || (!verified.keys?.[k]?.ok && !verified.keys?.[k]?.skip));
     if (verified.checkedAt && !open.length) return { ran: false, why: 'every setting already passed its check' };
     return runCheck(verified.checkedAt ? open : turned);
@@ -812,9 +850,11 @@ export function guard(a, folder, mark, deps = null) {
       const d = await depsNow();
       d.log?.(`${a.title}: settings turned on. ${TURN_ON_LINE}`, 'info', a.id);
     }
+    if (useModel()) relabel();
     let info = {};
     try { info = (await inTime(a.info(), 'reading its info')) || {}; } catch {}
-    const back = await cameBack();
+    checking = true;
+    let back; try { back = await cameBack(); } finally { checking = false; }
     const plan = planNow(info) || (back.length ? { only: back } : null);
     if (!plan && !openKeys().length && a.settings.some(isWriteOnly)) return { ran: false, on: true, why: "its settings are write-only: press Try it on each one to check it by eye" };
     if (!plan) return { ran: false, on: true, why: 'nothing needed checking: the settings already passed their check' };

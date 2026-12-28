@@ -170,6 +170,8 @@
       "tests/icue-eq.mjs",
       "tests/game-mode-live.mjs",
       "tests/games-and-prompts.mjs",
+      "tests/second-look.mjs",
+      "tests/look-previews.mjs",
       "tests/devices-hunt.mjs",
       "tests/server-library-hunt.mjs",
       "tests/window-hunt.mjs",

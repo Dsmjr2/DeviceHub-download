@@ -21,6 +21,7 @@ let lastKey = null;    // the headset last connected here: its USB id, or 'hs80'
 let props = {};
 let endpoints = [];
 let led = null;
+let hs80Open = false;   // the HS80 is being asked directly (helpers/hs80-direct.js), until direct-close
 let mode = null;    // 'icue' (iCUE running, through its SDK) or 'direct' (straight to the receiver, read-only)
 let raw = {};       // direct mode: the receiver's own readings
 let lastFirmware = null;
@@ -161,12 +162,17 @@ const adapter = {
   },
 
   async find() {
+    const hadHs80 = mode === 'direct' || hs80Open;
     mode = null; dev = null; generic = null;
     // another headset was picked and is plugged in: that one, and the HS80 is left alone
     if (pick && pick !== 'hs80') {
       const list = await listHeadsets();
       const other = list && chosenOther(list, pick, { asGeneric: forceGeneric() });
-      if (other) { generic = toGeneric(other); mode = 'generic'; dev = { id: 'generic' }; return true; }
+      if (other) {
+        // let go of the HS80: still asked, it switched on moved Windows' sound to this one (28 Dec 2026)
+        if (hadHs80) { hs80Open = false; try { await call('direct-close', {}); } catch {} }
+        generic = toGeneric(other); mode = 'generic'; dev = { id: 'generic' }; return true;
+      }
     }
     if (!forceGeneric() && (await adapter.connectHs80())) return true;
     if (!forceGeneric()) hs80FailedAt = Date.now();
@@ -186,7 +192,7 @@ const adapter = {
       return !!dev;
     }
     try { if (!(await call('direct-open', {})).found) return false; } catch { return false; }
-    mode = 'direct'; dev = { id: 'direct' };
+    mode = 'direct'; hs80Open = true; dev = { id: 'direct' };
     const first = await call('direct-read', {});  // so info() has the firmware and sleep timer
     raw = first.values; via = first.connection;
     return true;

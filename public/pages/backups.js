@@ -143,6 +143,8 @@ async function askDevice(f, id) {
   ask({ key, kind: 'device', f, id, plan, when });
 }
 
+// settings a sleeping or unplugged device takes when it is back
+const later = (n) => (n ? ` ${plural(n, 'setting')} will be applied when the device is back.` : '');
 async function yesDevice() {
   const { key, f, id, plan, when } = ui.confirm;
   const d = devices[id];
@@ -150,8 +152,8 @@ async function yesDevice() {
   note(key, `Restoring your ${d.adapter.title}…`);
   rerender();
   try {
-    const { done, failed } = await writeBatch(id, plan.map((p) => ({ key: p.key, value: p.to, label: p.label, display: p.show })), `before restoring ${f.name}`);
-    note(key, failed ? `Problems: ${done} restored, ${failed} not (see Activity).` : `${isDemo() ? 'Demo: ' : 'Done. '}Your ${d.adapter.title} was restored to its settings from ${when} (${plural(done, 'setting')})${isDemo() ? ', nothing was written' : ''}.`, failed ? 'bad' : 'good');
+    const { done, failed, waiting = 0 } = await writeBatch(id, plan.map((p) => ({ key: p.key, value: p.to, label: p.label, display: p.show })), `before restoring ${f.name}`);
+    note(key, failed ? `Problems: ${done} restored, ${failed} not (see Activity).${later(waiting)}` : waiting ? `${plural(done, 'setting')} restored.${later(waiting)}` : `${isDemo() ? 'Demo: ' : 'Done. '}Your ${d.adapter.title} was restored to its settings from ${when} (${plural(done, 'setting')})${isDemo() ? ', nothing was written' : ''}.`, failed ? 'bad' : 'good');
   } catch (e) { note(key, `Not finished: ${e.message}.`, 'bad'); }
   ui.busy = null;
   load();
@@ -225,7 +227,7 @@ async function yesSetup() {
     // another PC's OneDrive copy, loaded: not offered again on the Overview (until it changes)
     if (pc && !r.failed) fetch('/api/onedrive/dismiss', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pc }) }).catch(() => {});
     const restart = r.restart ? ' Restart DeviceHub to load added devices.' : '';
-    note(key, (r.failed ? `Problems: ${r.done} changed, ${r.failed} not (see Activity).` : `Done. ${plural(r.done, 'setting')} changed.`) + restart, r.failed ? 'bad' : 'good');
+    note(key, (r.failed ? `Problems: ${r.done} changed, ${r.failed} not (see Activity).` : `${r.waiting ? '' : 'Done. '}${plural(r.done, 'setting')} changed.`) + later(r.waiting) + restart, r.failed ? 'bad' : 'good');
   } catch (e) { note(key, `Not finished: ${e.message}.`, 'bad'); }
   ui.busy = null;
   load();

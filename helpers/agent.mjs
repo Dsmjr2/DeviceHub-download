@@ -92,6 +92,8 @@ async function pickHeadset(key) {
   return snapshot('headset');
 }
 let lastSaved = '', lastTimer = null;
+// which headset last values without "of" (saved before 28 Dec 2026) are of, from what its page showed
+const headsetOf = (info) => { if (/HS80/i.test(info?.Model || '')) return 'hs80'; const m = /^([0-9a-f]{4}):([0-9a-f]{4})$/i.exec(info?.['USB id'] || ''); return m ? `VID_${m[1]}&PID_${m[2]}`.toUpperCase() : undefined; };
 // at most once per 10 s (not "10 s after the last change": the headset reports something every few seconds)
 function saveLast() {
   if (lastTimer) return;
@@ -100,7 +102,7 @@ function saveLast() {
     const out = readJson(LAST_FILE);
     for (const d of Object.values(core.devices)) {
       if (!['connected', 'asleep', 'missing'].includes(d.status) || !Object.keys(d.values || {}).length) continue;
-      out[d.id] = { values: d.values, info: d.info, at: new Date().toISOString(),
+      out[d.id] = { values: d.values, info: d.info, at: new Date().toISOString(), ...(d.adapter.deviceKey || d.savedOf ? { of: d.adapter.deviceKey || d.savedOf } : {}),
         ...(d.id === 'mouse' && d.status === 'connected' ? { trusted: Object.fromEntries(Object.keys(d.values).map((k) => [k, !!d.adapter.trusted?.(k)])) } : d.savedTrusted ? { trusted: d.savedTrusted } : {}) };
     }
     const text = JSON.stringify(out);
@@ -205,7 +207,7 @@ export async function start({ port, corsairHelper }) {
   // last known settings (until the device is read) and the changes still waiting for it
   for (const [id, s] of Object.entries(readJson(LAST_FILE))) {
     const d = core.devices[id];
-    if (d && s?.values) { d.values = s.values; d.info = s.info || {}; if (s.trusted) d.savedTrusted = s.trusted; }
+    if (d && s?.values) { d.values = s.values; d.info = s.info || {}; if (id === 'headset') d.savedOf = s.of || headsetOf(s.info); if (s.trusted) d.savedTrusted = s.trusted; }
   }
   env.saveWaiting = (w) => writeAtomic(WAIT_FILE, JSON.stringify(w));
   core.restoreWaiting(readJson(WAIT_FILE));
@@ -226,7 +228,7 @@ export async function start({ port, corsairHelper }) {
     const hs = headsetSound({ call: (action, body) => corsair.handle(action, body || {}), log: (text, kind) => core.log(text, kind, 'headset'), readSettings: () => readJson(SETTINGS_FILE) });
     core.onChange((id) => { if (id === 'headset' && core.devices.headset) hs.seen(core.devices.headset)?.catch?.(() => {}); });
     // the HS80 switched on with its receiver plugged in: read at once (its battery and settings too), and the sound moves
-    require('./hs80-direct').onBack(() => { core.refresh('headset', { quiet: true }).catch(() => {}); hs.turnedOn(core.devices.headset)?.catch?.(() => {}); });
+    require('./hs80-direct').onBack(() => { if (core.devices.headset.adapter.generic) return; core.refresh('headset', { quiet: true }).catch(() => {}); hs.turnedOn(core.devices.headset)?.catch?.(() => {}); });
     // the cable plugged in or pulled out: sound and mic follow it (16 Nov 2026); a first look learns where it is now
     headsetCable = () => hs.cable().catch(() => {});
     setTimeout(headsetCable, 5000);

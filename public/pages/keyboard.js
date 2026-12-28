@@ -122,7 +122,7 @@ async function runLayerPlan(title, intro, items) {
   if (!ok) return;
   const t = toast(`${title}…`, 'busy', { ms: 0 });
   const r = await writeBatch('keyboard', items, title);
-  t.update(r.failed ? `${title}: ${r.failed} key(s) not changed` : `${title}: done`, r.failed ? 'bad' : 'good', `${r.done} changed${r.failed ? `, ${r.failed} failed (see Activity)` : ''}`);
+  t.update(r.failed ? `${title}: ${r.failed} key(s) not changed` : `${title}: done`, r.failed ? 'bad' : 'good', `${r.done} changed${r.failed ? `, ${r.failed} failed (see Activity)` : ''}${r.waiting ? `, ${r.waiting} applied when it is back` : ''}`);
 }
 
 // the layers a layer can be copied onto: any other one but the base. None on a board with only Base and Fn while Fn

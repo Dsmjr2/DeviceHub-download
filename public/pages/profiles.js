@@ -187,14 +187,16 @@ async function deleteProfile(p) {
   ui.confirm = null; ui.note = {}; ui.pending.delete(p.name);
   if (ui.picker === p.name) ui.picker = null;
   try {
-    await changeProfiles((now) => now.filter((x) => x.name !== p.name));
-    if (auto.settings.defaultProfile === p.name) await saveSettings({ defaultProfile: '' });
+    // the setting that names it first: refused, and nothing is deleted yet
+    const wasDefault = auto.settings.defaultProfile === p.name;
+    if (wasDefault) await saveSettings({ defaultProfile: '' });
+    try { await changeProfiles((now) => now.filter((x) => x.name !== p.name)); } catch (e) { if (wasDefault) await saveSettings({ defaultProfile: p.name }).catch(() => {}); throw e; }
   } catch (e) { say(p.name, `Not deleted: ${e?.message || 'DeviceHub did not answer'}.`, 'bad'); }
   await refreshList();
 }
 
-const setGames = async (p, games) => {
-  try { await changeProfiles((now) => swap(now, p.name, (x) => ({ ...x, games }))); } catch (e) { await notSaved(p.name, e); return; }
+const setGames = async (p, change) => {   // change: the games saved now -> the new list
+  try { await changeProfiles((now) => swap(now, p.name, (x) => ({ ...x, games: change(namedGames(x)) }))); } catch (e) { await notSaved(p.name, e); return; }
   await refreshList();
 };
 
@@ -224,12 +226,12 @@ async function addGame(p, exe) {
   if (!exe) return;
   const name = /\.exe$/i.test(exe) ? exe : `${exe}.exe`;
   ui.picker = null; ui.pickerText = ''; ui.pending.delete(p.name);
-  await setGames(p, [...new Set([...namedGames(p), name])]);
+  await setGames(p, (now) => [...new Set([...now, name])]);
 }
 async function removeGame(p, g) {
   const left = namedGames(p).filter((x) => x !== g);
   if (!left.length) ui.pending.add(p.name);   // the choice stays "When these games start" until another is picked
-  await setGames(p, left);
+  await setGames(p, (now) => now.filter((x) => x !== g));
 }
 
 function gamePicker(p) {
@@ -502,12 +504,20 @@ async function saveEdit() {
   if (e.error) { rerender(); return; }
   const old = (list || []).find((x) => x.name === e.name);
   if (!old) { ui.editing = null; await refreshList(); return; }
-  const next = { ...old, name, devices: e.draft.devices || {}, savedAt: new Date().toISOString() };
-  delete next.monitors; delete next.added;
-  if (e.draft.monitors && Object.keys(e.draft.monitors).length) next.monitors = e.draft.monitors;
-  if (e.draft.added && Object.keys(e.draft.added).length) next.added = e.draft.added;
+  // on the profile as it is saved now, not as this window last read it: a game another window added stays (28 Dec 2026)
+  let next = null;
+  const edited = (now) => {
+    if (name.toLowerCase() !== e.name.toLowerCase() && now.some((x) => x.name.toLowerCase() === name.toLowerCase())) throw new Error(`"${name}" exists`);
+    return swap(now, e.name, (x) => {
+      next = { ...x, name, devices: e.draft.devices || {}, savedAt: new Date().toISOString() };
+      delete next.monitors; delete next.added;
+      if (e.draft.monitors && Object.keys(e.draft.monitors).length) next.monitors = e.draft.monitors;
+      if (e.draft.added && Object.keys(e.draft.added).length) next.added = e.draft.added;
+      return next;
+    });
+  };
   // a refused save keeps the card open with its edits, and says why
-  try { await changeProfiles((now) => swap(now, e.name, () => next)); } catch (x) { e.error = `Not saved: ${x?.message || 'DeviceHub did not answer'}.`; rerender(); return; }
+  try { await changeProfiles(edited); } catch (x) { e.error = `Not saved: ${x?.message || 'DeviceHub did not answer'}.`; rerender(); return; }
   let late = '';
   if (name !== e.name && auto.settings.defaultProfile === e.name) { try { await saveSettings({ defaultProfile: name }); } catch { late = ' Not kept as the profile for when no game is running: choose it again under When to use it.'; } }
   const back = (await readProfiles().catch(() => [])).find((x) => x.name === name);   // read back what was saved

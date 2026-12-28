@@ -376,14 +376,19 @@ const waitingList = (id) => Object.entries(waiting[id] || {}).map(([key, c]) => 
 const canWait = (e) => !!e && (e.gone || /asleep|out of range|no reply|did not answer|is it on|not connected/i.test(e.message || ''));
 const saveWaiting = () => { try { env.saveWaiting?.(waiting); } catch {} };
 export function restoreWaiting(saved) {
-  for (const [id, keys] of Object.entries(saved || {})) if (devices[id] && keys && Object.keys(keys).length) { waiting[id] = keys; devices[id].waiting = waitingList(id); }
+  for (const [id, keys] of Object.entries(saved || {})) if (devices[id] && keys && Object.keys(keys).length) {
+    waiting[id] = keys; devices[id].waiting = waitingList(id);
+    if (devices[id].savedOf) for (const c of Object.values(keys)) c.of ||= devices[id].savedOf;
+  }
 }
 export const waitingFor = (id) => waiting[id] || {};
+// the headset a change is for; before one connected in this run, the one whose last values are shown (28 Dec 2026)
+const ofNow = (d) => d.adapter.deviceKey || d.savedOf;
 function queue(id, key, value, { label = key, display = value, noLog } = {}) {
   // changed again: moved to the end, so the changes are applied in the order they were made (31 Oct 2026: a DPI stage
   // picked before the stage count it needs was written first, and refused)
   delete (waiting[id] ||= {})[key];
-  waiting[id][key] = { value, label, display: String(display), at: Date.now(), ...(devices[id].adapter.deviceKey ? { of: devices[id].adapter.deviceKey } : {}) };
+  waiting[id][key] = { value, label, display: String(display), at: Date.now(), ...(ofNow(devices[id]) ? { of: ofNow(devices[id]) } : {}) };
   saveWaiting();
   const d = devices[id];
   set(id, { values: { ...d.values, [key]: value }, waiting: waitingList(id) });
@@ -397,15 +402,16 @@ const undoOf = {};
 function forgetOther(id) {
   const d = devices[id], key = d.adapter.deviceKey;
   if (!key) return;
-  const lost = Object.entries(waiting[id] || {}).filter(([, c]) => c.of && c.of !== key);
+  const lost = Object.entries(waiting[id] || {}).filter(([, c]) => c.of !== key);   // one saved without its headset is not applied either
   for (const [k] of lost) delete waiting[id][k];
   if (lost.length) {
     if (!Object.keys(waiting[id]).length) delete waiting[id];
     saveWaiting();
-    log(`${lost.map(([, c]) => `${c.label} → ${c.display}`).join(', ')}: not applied, it was for another headset`, 'info', id);
+    log(`${lost.map(([, c]) => `${c.label} → ${c.display}`).join(', ')}: not applied, ${lost.every(([, c]) => c.of) ? 'it was for another headset' : 'DeviceHub cannot tell which headset it was for'}`, 'info', id);
     set(id, { waiting: waitingList(id) });
   }
-  if (undoOf[id] && undoOf[id] !== key) { delete undoStack[id]; d.undo = null; }
+  const was = undoOf[id] || d.savedOf;
+  if (was && was !== key) { delete undoStack[id]; d.undo = null; }
   undoOf[id] = key;
 }
 const flushing = {};
@@ -493,7 +499,8 @@ export async function write(id, key, value, opts = {}) {
   } catch (e) { t?.fail(`${label} not changed`, e.message); try { e.shown = true; } catch {} throw e; }
 }
 
-// Several writes under one lock and one backup (restore, keyboard color). Each is reported.
+// Several writes under one lock and one backup (restore, keyboard color). Each is reported: { done, failed, waiting }
+// (waiting: kept until the device is back).
 export function writeBatch(id, items, why) {
   if (remote) return rcall('/api/agent/batch', { id, items, why });
   // asleep or unplugged: every item waits for it (one log line for the lot)
@@ -501,15 +508,15 @@ export function writeBatch(id, items, why) {
   if (env.agent && !demo && ['asleep', 'missing'].includes(d.status) && Object.keys(d.values || {}).length) {
     for (const it of items) queue(id, it.key, it.value, { label: it.label, display: it.display, noLog: true });
     log(`${why}: ${items.length} change${items.length === 1 ? '' : 's'} applied when the ${d.adapter.kind.toLowerCase()} is back`, 'info', id);
-    return Promise.resolve({ done: items.length, failed: 0, waiting: true });
+    return Promise.resolve({ done: 0, failed: 0, waiting: items.length });
   }
   return withDevice(id, async () => {
     await backupUnlocked(id, why);
-    let done = 0, failed = 0;
+    let done = 0, failed = 0, waits = 0;
     for (const it of items) {
-      try { await writeUnlocked(id, it.key, it.value, { label: it.label, display: it.display, silent: true, backedUp: true }); done++; } catch { failed++; }
+      try { await writeUnlocked(id, it.key, it.value, { label: it.label, display: it.display, silent: true, backedUp: true }); if (waiting[id]?.[it.key]) waits++; else done++; } catch { failed++; }
     }
-    return { done, failed };
+    return { done, failed, waiting: waits };
   });
 }
 

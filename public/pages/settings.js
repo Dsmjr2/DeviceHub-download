@@ -26,7 +26,7 @@ async function uninstall() {
 }
 import { env } from '../core/env.js';
 import { ART_STYLES, photosHere, saveArtStyle, THEME_ACCENTS, THEME_BGS, SKIN_SILVER_NAME, currentTheme, saveTheme, hasPicture, removePicture } from '../core/theme.js';
-import { slotArt } from '../ui/art.js';
+import { previewArt } from '../ui/art.js';
 import { copyDownloadLink, copyShortReport } from '../core/share.js';
 import { installerButton, installerStatus, installing } from '../ui/installer-button.js';
 import { getHelp } from '../ui/get-help.js';
@@ -474,7 +474,7 @@ function appearanceCard() {
   return card([h('h2', {}, 'Appearance')],
     h('div', { class: 'art-styles' }, ...ART_STYLES.filter(([key]) => key !== 'photo' || photosHere()).map(([key, name]) => h('button', { class: `art-style${key === cur ? ' sel' : ''}`, 'aria-pressed': String(key === cur), dataset: { look: key },
       onclick: () => { saveArtStyle(key).catch((e) => toast('Not saved', 'bad', { detail: e.message })); markPicked('.art-style[data-look]', 'look', key); } },
-      h('div', { class: 'art-preview', dataset: { artPreview: key } }, slotArt('mouse', devices.mouse), slotArt('headset', devices.headset), slotArt('keyboard', devices.keyboard)),
+      h('div', { class: 'art-preview', dataset: { artPreview: key } }, previewArt(key, 'mouse', devices.mouse), previewArt(key, 'headset', devices.headset), previewArt(key, 'keyboard', devices.keyboard)),
       h('span', {}, name)))),
     themeControls());
 }

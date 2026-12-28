@@ -50,20 +50,23 @@ export function cleanGames(list) {
     return { id, name, exes, setup, ...(g.source ? { source: String(g.source).slice(0, 20) } : {}) };
   });
 }
-const emptyState = () => ({ order: [], before: {}, applied: {}, active: null });
+const emptyState = () => ({ order: [], before: {}, applied: {}, away: {}, active: null });
 function cleanState(s) {
   const o = emptyState();
   if (!s || typeof s !== 'object') return o;
   if (Array.isArray(s.order)) o.order = s.order.filter((x) => typeof x === 'string');
   for (const k of SWITCHES) { if (s.before && Object.hasOwn(s.before, k)) o.before[k] = s.before[k]; if (s.applied && Object.hasOwn(s.applied, k)) o.applied[k] = s.applied[k]; }
+  for (const k of SWITCHES) if (Array.isArray(s.away?.[k]) && s.away[k].length) o.away[k] = s.away[k];
   if (s.active && typeof s.active.name === 'string') o.active = { id: String(s.active.id || ''), name: s.active.name };
   return o;
 }
 
 // switches: { <key>: { read(target) -> value now | undefined (not there now), same?(value) -> true when already so,
-//   write(value, before) (confirms by reading back; throws when it did not take; putting back, it answers what could
-//   not go back yet because that device is away), wait?() -> why to wait | null, part?(value) -> which screen or DPI
-//   stage it is about, merge?(before, now) -> the saved value with what was not there before added } }
+//   write(value, before, applied) (confirms by reading back; throws when it did not take; putting back, it answers what
+//   could not go back yet because that device is away), wait?() -> why to wait | null, part?(value) -> which screen or
+//   DPI stage it is about, merge?(before, now) -> the saved value with what was not there before added } }
+// state.away: { <key>: [saved values] } of parts that were gone when another part was wanted (a screen unplugged with its
+//   HDR changed): each goes back when it is there again, and holds nothing else up (28 Dec 2026)
 // store: { games() -> list, state() -> saved state | null, save(state), backup(data) }
 export function createGameMode({ switches, store, procs, log = () => {}, busy = () => null, onChange = () => {}, maxTries = 3 }) {
   let state = cleanState(store.state());
@@ -77,7 +80,10 @@ export function createGameMode({ switches, store, procs, log = () => {}, busy = 
   const exes = () => new Set(setUp().flatMap((g) => g.exes));
   const save = () => store.save(state);
   // anything to look at: a game set up, or something still to put back
-  const needed = () => setUp().length > 0 || state.order.length > 0 || Object.keys(state.before).length > 0;
+  const needed = () => setUp().length > 0 || state.order.length > 0 || Object.keys(state.before).length > 0 || Object.keys(state.away).length > 0;
+  // still to put back now (not what waits for a light that is away)
+  const late = new Set();
+  const toRestore = () => Object.keys(state.before).filter((k) => !late.has(k));
 
   async function tick() {
     if (ticking || !needed()) return { idle: !needed() };
@@ -118,12 +124,13 @@ export function createGameMode({ switches, store, procs, log = () => {}, busy = 
       const out = await setOne(k, v, keep);
       if (out) r[out]++;
     }
+    for (const k of Object.keys(state.away)) await putAwayBack(k);
     const wasActive = state.active;
     const nowActive = top ? { id: top.id, name: top.name } : null;
     if (!same(wasActive, nowActive)) {
       if (nowActive) log(`${nowActive.name} started · game mode on`, 'good');
-      else if (wasActive && !Object.keys(state.before).length) log(`${wasActive.name} closed · settings restored`, 'good');
-      if (nowActive || !Object.keys(state.before).length) { state.active = nowActive; save(); onChange(); }
+      else if (wasActive && !toRestore().length) log(`${wasActive.name} closed · settings restored${Object.keys(state.before).length ? '; lights that are away go back when they are connected' : ''}`, 'good');
+      if (nowActive || !toRestore().length) { state.active = nowActive; save(); onChange(); }
     }
     if (!order.length && !Object.keys(state.before).length && Object.keys(state.applied).length) { state.applied = {}; save(); }
     return { ...r, top: top?.id || null, started: started.map((g) => g.id), closed };
@@ -147,20 +154,47 @@ export function createGameMode({ switches, store, procs, log = () => {}, busy = 
     // another screen, or another DPI stage, than the one saved: that one goes back first, then this one is saved
     if (Object.hasOwn(state.before, k) && sw.part && sw.part(state.before[k]) !== sw.part(now)) {
       const out = await putBack(k);
-      if (out !== 'restored') return out;
+      if (out !== 'restored') {
+        // that one is gone (a screen unplugged): its value waits on its own, and this one goes on
+        let there; try { there = await sw.read(state.before[k]); } catch { return 'waiting'; }
+        if (there !== undefined) return out;
+        (state.away[k] ||= []).push(state.before[k]); delete state.before[k]; delete state.applied[k]; save();
+      }
       try { now = await sw.read(v); } catch { return 'waiting'; }
       if (now === undefined) return 'waiting';
     }
-    if (!Object.hasOwn(state.before, k)) keep(k, now);
+    if (!Object.hasOwn(state.before, k)) {
+      // this one still waited to go back: what it was before then is what goes back in the end
+      const old = sw.part && (state.away[k] || []).find((x) => sw.part(x) === sw.part(now));
+      if (old) dropAway(k, old);
+      keep(k, old || now);
+    }
     else if (sw.merge) { const all = sw.merge(state.before[k], now); if (!same(all, state.before[k])) keep(k, all); }
     try {
       if (!(sw.same && await sw.same(v, now))) await sw.write(v, state.before[k]);
-      state.applied[k] = v; fails[k] = 0; save();
+      state.applied[k] = v; fails[k] = 0; late.delete(k); save();
       return 'applied';
     } catch (e) {
       fails[k] = (fails[k] || 0) + 1;
       if (fails[k] >= maxTries) log(`Game mode: ${LABELS[k]} did not change (${e.message})`, 'bad');
       return 'failed';
+    }
+  }
+
+  function dropAway(k, v) { state.away[k] = state.away[k].filter((x) => x !== v); if (!state.away[k].length) delete state.away[k]; }
+  async function putAwayBack(k) {
+    const sw = switches[k];
+    for (const v of [...state.away[k]]) {
+      const f = `away|${k}|${sw?.part?.(v)}`;
+      if (!sw) { dropAway(k, v); save(); continue; }
+      if ((fails[f] || 0) >= maxTries) continue;
+      try {
+        if (sw.wait && await sw.wait()) return;
+        const now = await sw.read(v);
+        if (now === undefined) continue;
+        if (!(sw.same && await sw.same(v, now))) await sw.write(v, v);
+        dropAway(k, v); save();
+      } catch { fails[f] = (fails[f] || 0) + 1; }
     }
   }
 
@@ -174,10 +208,14 @@ export function createGameMode({ switches, store, procs, log = () => {}, busy = 
       let now;
       try { now = await sw.read(v); } catch { return 'waiting'; }
       if (now === undefined) return 'waiting';
-      const left = sw.same && await sw.same(v, now) ? null : await sw.write(v, v);
+      const left = sw.same && await sw.same(v, now) ? null : await sw.write(v, v, state.applied[k]);
       // a light that is away (headset off, keyboard unplugged): its value is kept and goes back when it is there
-      if (left && Object.keys(left).length) { state.before[k] = left; delete state.applied[k]; save(); return 'waiting'; }
-      delete state.before[k]; delete state.applied[k]; fails[`back|${k}`] = 0; save();
+      if (left && Object.keys(left).length) {
+        late.add(k);
+        if (!same(left, v) || Object.hasOwn(state.applied, k)) { state.before[k] = left; delete state.applied[k]; save(); }
+        return 'waiting';
+      }
+      late.delete(k); delete state.before[k]; delete state.applied[k]; fails[`back|${k}`] = 0; save();
       return 'restored';
     } catch (e) {
       fails[`back|${k}`] = (fails[`back|${k}`] || 0) + 1;
@@ -191,6 +229,6 @@ export function createGameMode({ switches, store, procs, log = () => {}, busy = 
     tick, reload, needed, exes,
     games: () => games,
     // for the window: the game whose setup is on now ("Valorant mode on"), and whether something waits to go back
-    status: () => ({ active: state.active, restoring: !state.order.length && Object.keys(state.before).length > 0, saved: Object.keys(state.before) }),
+    status: () => ({ active: state.active, restoring: !state.order.length && toRestore().length > 0, saved: Object.keys(state.before) }),
   };
 }

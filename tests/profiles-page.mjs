@@ -77,6 +77,19 @@ try {
   settingsBroken = false;
   await p.ev(`document.querySelector('#main [aria-label="Switch profiles when games start"]').click()`); await sleep(500);
   check(await p.ev(`document.querySelector('#main [aria-label="Switch profiles when games start"]').getAttribute('aria-checked')`) === 'false' && settings.autoSwitch === false, 'and it can be pressed again');
+
+  // 5. Edit is open while another window adds a game to that profile, then one with the new name is made there (28 Dec 2026)
+  const save = async () => { for (const t of ['Save', 'Save changes', 'Save profile']) if (await p.click(t)) break; await sleep(500); };
+  const travel = () => store.find((x) => x.name === 'Travel');
+  await p.click('Travel'); await sleep(150); await p.click('Edit'); await sleep(200);
+  store = store.map((x) => (x.name === 'Travel' ? { ...x, games: ['two.exe'] } : x));
+  await save();
+  check(!!travel()?.savedAt && J(travel().games) === '["two.exe"]', `Edit's Save keeps a game added meanwhile (${J(travel())})`);
+  await p.click('Travel'); await sleep(100); await p.click('Edit'); await sleep(200);
+  store = [...store, { name: 'Trips', color: '#fff', games: [], devices: mouse(125) }];
+  await p.ev(`(() => { const i = [...document.querySelectorAll('#main input')].find((x) => x.value === 'Travel'); i.value = 'Trips'; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); })()`); await sleep(150);
+  await save();
+  check(names() === 'Desktop,Travel,Other window,Brand new,Trips' && /"Trips" exists/.test(await p.text()), `a name made meanwhile is refused (${names()})`);
 } catch (e) { fails.push(`threw: ${e.stack}`); }
 check(!p.errors.length, `script errors: ${p.errors.join(' | ')}`);
 p.close();

@@ -209,7 +209,10 @@ await route('POST', 'quit');
   plugged = false; await a.read().catch(() => {}); await a.connect(false);
   plugged = true; hs[0xff00].opened = false; hs[0xff01].opened = false;
   await a.connect(false);
-  check(lkey in await a.read(), 'and again after the mouse was unplugged and plugged back in');
+  // a write has to reach the mouse: a read alone may be answered from the learned driver's last snapshot
+  const was = base.s.lights; let err = null;
+  try { await a.write(lkey, !was); } catch (e) { err = e.message; }
+  check(!err && !!base.s.lights === !was, `unplugged and plugged back in: a change to it reaches the mouse (${err || base.s.lights})`);
   fs.rmSync(root2, { recursive: true, force: true });
 }
 

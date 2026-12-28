@@ -331,6 +331,52 @@ export function isOwn(kind, d) {
   return true;
 }
 export const slotArt = (kind, d) => (isOwn(kind, d) ? artFor[kind]() : genericArtFor[kind](d?.id));
+
+// The same drawing for an Appearance tile, light (28 Dec 2026: the nine tiles were 2,790 elements, most of the time a
+// theme change took on Settings): without the layers its look never shows (style.css), and the keys of a row as one
+// shape each. A row's keys share their top and height and are lit from above, so they look the same as one shape.
+export function previewArt(look, kind, d) {
+  const svg = slotArt(kind, d);
+  const drop = (sel) => { for (const e of svg.querySelectorAll(sel)) e.remove(); };
+  if (look === 'photo' && svg.querySelector('.photo')) { drop('.drawn'); return svg; }
+  drop('.photo');
+  if (look !== 'live') {
+    drop('.scan, .lq-text, .liquid');
+    if (look !== 'frosted') { for (const e of svg.querySelectorAll('.sheen')) e.parentNode.remove(); drop('defs, clipPath'); }   // Frosted shows the sheen
+  }
+  if (look !== 'blueprint' && look !== 'arctic') drop('.bp');
+  if (look !== 'aero') { drop('.grain'); if (look !== 'neon' && look !== 'photo') drop('.hi, .shade'); }
+  if (look === 'blueprint') drop('.floor, .glaze');
+  if (look === 'live') drop('.cut-line, .line, .hi-line, .sheen, .scan, .lq-text');
+  if (kind === 'keyboard') joinKeys(svg);
+  joinPaths(svg);
+  return svg;
+}
+// neighbours with the same class and nothing else of their own (the wheel's ridges, the logo's parts): one shape
+function joinPaths(svg) {
+  const plain = (e) => e?.tagName === 'path' && [...e.attributes].every((a) => a.name === 'd' || a.name === 'class');
+  for (const p of [...svg.querySelectorAll('path')]) {
+    if (!p.parentNode || !plain(p) || !(p.matches('.line') || p.parentNode.matches('.led'))) continue;
+    for (let n = p.nextElementSibling; plain(n) && n.getAttribute('class') === p.getAttribute('class'); n = p.nextElementSibling) { p.setAttribute('d', p.getAttribute('d') + n.getAttribute('d')); n.remove(); }
+  }
+}
+function joinKeys(svg) {
+  const rows = new Map();
+  for (const r of svg.querySelectorAll('rect:is(.soft, .accent, .hi)')) {
+    const key = ['class', 'y', 'height', 'rx'].map((a) => r.getAttribute(a)).join('|');
+    if (r.getAttribute('transform')) continue;
+    rows.has(key) ? rows.get(key).push(r) : rows.set(key, [r]);
+  }
+  for (const list of rows.values()) {
+    if (list.length < 2) continue;
+    const box = (r) => { const [x, y, w, h, q] = ['x', 'y', 'width', 'height', 'rx'].map((a) => Number(r.getAttribute(a)) || 0), c = Math.min(q, w / 2, h / 2);
+      return w && h ? `M${x + c} ${y}h${w - 2 * c}a${c} ${c} 0 0 1 ${c} ${c}v${h - 2 * c}a${c} ${c} 0 0 1 ${-c} ${c}h${2 * c - w}a${c} ${c} 0 0 1 ${-c} ${-c}v${2 * c - h}a${c} ${c} 0 0 1 ${c} ${-c}Z` : ''; };
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('class', list[0].getAttribute('class')); p.setAttribute('d', list.map(box).join(''));
+    list[0].replaceWith(p);
+    for (const r of list.slice(1)) r.remove();
+  }
+}
 export const artOf = (d) => {
   if (artFor[d.id]) return slotArt(d.id, d);
   if (d.adapter?.plugin && d.adapter.battery) { const k = kindOf(d.adapter.kind); return k ? genericArtFor[k](d.id) : plainArt(d.id); }

@@ -33,6 +33,16 @@ export function realSwitches({ core, api, openrgb = require('./openrgb.js'), not
   // a color keeps the keyboard's own brightness (only hue and saturation change); Off is brightness 0
   const kbWant = (d, hex) => (hex === '#000000' ? [['brightness', 0]] : d.adapter.lightingKeys(...hexToRgb(hex), 100).filter(([k]) => k !== 'brightness'));
 
+  // a light left to go back later (it was away when the game closed) keeps the game's colors in v.game: when it is back
+  // and shows another color, or a change to it waits, the person picked one since, and that stays (28 Dec 2026)
+  const pickedSince = (v, id) => {
+    if (!v.game) return false;
+    if (Object.keys(core.waitingFor?.(id) || {}).some((x) => (id === 'headset' ? x === 'led' : KB.includes(x)))) return true;
+    const k = kb(), h = hs();
+    if (id === 'headset') return !!h && !v.game.includes(String(h.values.led).toLowerCase());
+    return !!k && !v.game.some((hex) => kbWant(k, hex).every(([x, n]) => k.values[x] === n));
+  };
+
   const display = async () => api('/api/display');
   const screenOf = (list, v) => (list?.screens || []).find((s) => (v.id && s.id === v.id)) || (list?.screens || []).find((s) => s.screen === v.screen) || null;
 
@@ -49,23 +59,28 @@ export function realSwitches({ core, api, openrgb = require('./openrgb.js'), not
       write: (v) => put('mouse', 'pollingRate', v, 'Polling rate', `${v} Hz`),
     },
     lights: {
-      merge: (before, now) => ({ ...now, ...before }),
+      merge: (before, now) => {
+        const out = { ...now, ...before };
+        for (const id of ['keyboard', 'headset']) if (now[id] && before[id] && pickedSince(before, id)) out[id] = now[id];
+        return out;
+      },
       // what each light is now; undefined when no light is there to change
-      async read() {
+      async read(v) {
         const out = {};
         const k = kb(); if (k) out.keyboard = Object.fromEntries(KB.map((x) => [x, k.values[x]]));
         const h = hs(); if (h) out.headset = h.values.led;
         try { out.pc = await openrgb.capture(); } catch { /* OpenRGB not running or read-only: PC lights are left as they are */ }
-        return Object.keys(out).length ? out : undefined;
+        return Object.keys(out).length || (v && typeof v === 'object' && !v.pc) ? out : undefined;   // putting back: write() keeps what is away (PC lights wait for OpenRGB)
       },
       // the PC lights cannot be compared cheaply, so with them in the saved value it always writes (each part confirms)
       same(v, now) {
         if (now?.pc || v?.pc) return false;
         const k = kb(), h = hs();
         if (typeof v === 'string') return (!k || kbWant(k, v).every(([x, n]) => k.values[x] === n)) && (!h || String(h.values.led).toLowerCase() === v);
+        if (v.game) return false;   // write() below sorts out what is still wanted
         return (!v.keyboard || (k && KB.every((x) => k.values[x] === v.keyboard[x]))) && (!v.headset || (h && String(h.values.led).toLowerCase() === String(v.headset).toLowerCase()));
       },
-      async write(v, before) {
+      async write(v, before, applied) {
         const k = kb(), h = hs();
         if (typeof v === 'string') {
           if (k && before?.keyboard) for (const [x, n] of kbWant(k, v)) await put('keyboard', x, n, `Lighting ${x}`, n);
@@ -73,10 +88,13 @@ export function realSwitches({ core, api, openrgb = require('./openrgb.js'), not
           if (before?.pc) await openrgb.setColor('all', v);
           return;
         }
+        const game = [...new Set([...(v.game || []), ...(typeof applied === 'string' ? [applied] : [])])];
+        if (v.game) { v = { ...v, game }; for (const id of ['keyboard', 'headset']) if (v[id] && pickedSince(v, id)) { v = { ...v }; delete v[id]; } }
         if (v.keyboard && k) for (const x of KB) if (k.values[x] !== v.keyboard[x]) await put('keyboard', x, v.keyboard[x], `Lighting ${x}`, v.keyboard[x]);
         if (v.headset && h) await put('headset', 'led', v.headset, 'LED color', v.headset);
         if (v.pc?.length) await openrgb.putBackAll(v.pc);
-        return { ...(v.keyboard && !k ? { keyboard: v.keyboard } : {}), ...(v.headset && !h ? { headset: v.headset } : {}) };
+        const left = { ...(v.keyboard && !k ? { keyboard: v.keyboard } : {}), ...(v.headset && !h ? { headset: v.headset } : {}) };
+        return Object.keys(left).length ? { ...left, ...(game.length ? { game } : {}) } : left;
       },
     },
     eq: {

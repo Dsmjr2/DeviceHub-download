@@ -129,10 +129,10 @@ export async function summarizeExtras(x) {
 }
 
 export async function loadSetup(file, planned) {
-  let done = 0, failed = 0;
+  let done = 0, failed = 0, waiting = 0;
   for (const c of planned.changes) {
     const r = await writeBatch(c.id, c.plan.map((p) => ({ key: p.key, value: p.to, label: p.label, display: p.show })), `before loading the setup file from ${file.savedAt?.slice(0, 10) || 'a file'}`);
-    done += r.done; failed += r.failed;
+    done += r.done; failed += r.failed; waiting += r.waiting || 0;
   }
   if (planned.profiles) { await saveProfiles(planned.profiles.list); done++; }
   if (planned.sound) {
@@ -155,5 +155,5 @@ export async function loadSetup(file, planned) {
     if (r.ok) { done += planned.extras.lines.filter((l) => l.what !== 'drivers-kept').length; restart = !!j.restart; } else failed++;
   }
   log(`Setup file loaded: ${done} changed${failed ? `, ${failed} failed` : ''}`, failed ? 'bad' : 'good');
-  return { done, failed, restart };
+  return { done, failed, waiting, restart };
 }

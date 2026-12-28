@@ -143,7 +143,7 @@ try {
     w.run.list = ['a.exe']; await w.gm.tick();
     check(H.values.led === '#ff0000' && K.values.hue === 0, 'the game color is on');
     H.status = 'asleep'; w.run.list = []; await w.gm.tick();
-    check(K.values.hue === 10 && w.gm.status().restoring && !w.log.some((x) => /restored/.test(x)), 'headset off: the keyboard goes back, the headset waits, nothing called restored');
+    check(K.values.hue === 10 && !w.gm.status().restoring && w.log.some((x) => /restored; lights that are away go back/.test(x)), `headset off: the keyboard goes back, the headset waits, and it says so (${w.log})`);
     await w.gm.tick(); H.status = 'connected'; await w.gm.tick(); await w.gm.tick();
     check(H.values.led === '#0000ff' && !w.gm.status().restoring && w.log.some((x) => /restored/.test(x)), `headset back on: its own color is back (${H.values.led})`);
     // the same game again before the headset came back: both lights still end as they were
